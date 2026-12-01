@@ -1,0 +1,98 @@
+{
+  "format": "fiberstudio-project",
+  "version": 1,
+  "settings": {
+    "mode": "files",
+    "input_kind": "dff",
+    "time_unit": "s",
+    "baseline_mode": "trial",
+    "baseline_start": -30,
+    "baseline_end": 0.0,
+    "window_start": -60,
+    "window_end": 600,
+    "step": 0.5,
+    "event_codes": "all",
+    "calculate_z": false,
+    "coverage": "available",
+    "gap_factor": 5.0
+  },
+  "sources": [
+    {
+      "path": "synthetic_animal_01.csv",
+      "time_col": "Time",
+      "event_col": "Events",
+      "signals": [
+        "PVN",
+        "CA1"
+      ],
+      "sheet": null,
+      "selected_events": null,
+      "included": true,
+      "animal": "Animal 01"
+    },
+    {
+      "path": "synthetic_animal_02.csv",
+      "time_col": "Time",
+      "event_col": "Events",
+      "signals": [
+        "PVN",
+        "CA1"
+      ],
+      "sheet": null,
+      "selected_events": null,
+      "included": true,
+      "animal": "Animal 02"
+    },
+    {
+      "path": "synthetic_animal_03.csv",
+      "time_col": "Time",
+      "event_col": "Events",
+      "signals": [
+        "PVN",
+        "CA1"
+      ],
+      "sheet": null,
+      "selected_events": null,
+      "included": true,
+      "animal": "Animal 03"
+    },
+    {
+      "path": "synthetic_animal_04.csv",
+      "time_col": "Time",
+      "event_col": "Events",
+      "signals": [
+        "PVN",
+        "CA1"
+      ],
+      "sheet": null,
+      "selected_events": null,
+      "included": true,
+      "animal": "Animal 04"
+    },
+    {
+      "path": "synthetic_animal_05.csv",
+      "time_col": "Time",
+      "event_col": "Events",
+      "signals": [
+        "PVN",
+        "CA1"
+      ],
+      "sheet": null,
+      "selected_events": null,
+      "included": true,
+      "animal": "Animal 05"
+    }
+  ],
+  "view": {
+    "language": "zh",
+    "display_unit": "s",
+    "individuals": true,
+    "palette": "slate",
+    "auto_color": true,
+    "color_min": -0.1,
+    "color_max": 0.3,
+    "formats": [
+      "png"
+    ]
+  }
+}

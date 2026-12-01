@@ -1,0 +1,46 @@
+{
+  "format": "fiberstudio-project",
+  "version": 1,
+  "settings": {
+    "mode": "trials",
+    "input_kind": "raw",
+    "time_unit": "s",
+    "baseline_mode": "trial",
+    "baseline_start": -10,
+    "baseline_end": 0.0,
+    "window_start": -10,
+    "window_end": 25,
+    "step": 0.1,
+    "event_codes": "all",
+    "calculate_z": true,
+    "coverage": "available",
+    "gap_factor": 5.0
+  },
+  "sources": [
+    {
+      "path": "synthetic_trials.csv",
+      "time_col": "Time(s)",
+      "event_col": "Events",
+      "signals": [
+        "470",
+        "Ratio"
+      ],
+      "sheet": null,
+      "selected_events": null,
+      "included": true,
+      "animal": "Synthetic session"
+    }
+  ],
+  "view": {
+    "language": "zh",
+    "display_unit": "s",
+    "individuals": true,
+    "palette": "slate",
+    "auto_color": true,
+    "color_min": -0.1,
+    "color_max": 0.3,
+    "formats": [
+      "png"
+    ]
+  }
+}
