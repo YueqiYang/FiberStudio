@@ -78,6 +78,11 @@ def relationships(table,columns,start,end,max_lag=5.,step=None,method='pearson')
     rows=[]
     for i,a in enumerate(columns):
         for b in columns[i+1:]:
+            if method=='pearson' and len(grid)*max(1,kmax)>200000:
+                from .fast_correlation import pearson_lags
+                correlations,counts=pearson_lags(values[a],values[b],kmax)
+                rows.extend(dict(channel_A=a,channel_B=b,lag_s=k*dt,r=float(r),valid_pairs=int(n)) for k,r,n in zip(range(-kmax,kmax+1),correlations,counts))
+                continue
             for k in range(-kmax,kmax+1):
                 x,y=values[a],values[b]
                 if k>0:x,y=x[:-k],y[k:]

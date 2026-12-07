@@ -1,5 +1,26 @@
 # Release notes
 
+## 0.6.17 · 2026-12-07
+
+- Transfer only signal tables into trial or multi-file analysis instead of importing `_events.csv` attachments as signal data. Folder imports recognize generated event sidecars with matching metadata, while preserving manual event records through signal metadata.
+
+- Add the missing “Add event” action to vertical Cursor menus in channel pretreatment, using cursor time in seconds and the current file's sampling interval. Events synchronize with the Events table; corresponding subplot windows inherit the action.
+
+## 0.6.16 · 2026-12-02
+
+- Add “Open in pop-out window” to plot context menus. Pop out one X/Y subplot at a time, with multiple independent windows supported. Resize or maximize the window; retain figure editing, palettes, cursors and image/CSV export. Restore using the placeholder context menu or close the window. Keep local edits and synchronize shared X limits and cursors to linked subplots and other open windows.
+
+- Fix horizontal overflow in the narrow Events action row and recalculate wrapped button heights after language or font changes. Preserve minimum plot heights in short/high-scale pretreatment previews, with vertical scrolling and a fixed bottom time scrollbar.
+
+- Reuse unchanged bleaching fits with a bounded content-verified cache. Coalesce preview refreshes, defer hidden-page drawing, and select visible original samples when zooming. Reduce redundant copies during project decoding.
+- Use FFT for long Pearson lag calculations while preserving missing-data pairing and lag direction. Keep the existing Spearman algorithm.
+- Share identical data blocks between automatic recovery checkpoints. Formally saved project JSON files remain self-contained; recovery records require their sibling `_blobs` folder.
+- Refresh light surfaces, green accents and soft borders while retaining page layout. Check Chinese/English, narrow panels and larger fonts.
+
+- Fit independent bleaching channels concurrently with up to four workers and a memory budget, preserving Ratio dependency order. Reuse exponential terms and selected arrays without reducing fit samples, starts or robust-loss settings. Support iteration cancellation and isolate failed channels.
+
+- Encode and atomically write pre-processing recovery checkpoints in the processing thread rather than blocking the UI. Start calculation only after a successful checkpoint; failure or cancellation prevents processing. Reuse shared-frame encoding checks within each save and record checkpoint/processing timings.
+
 ## 0.6.15 · 2026-11-25
 
 - Fit correlation-matrix labels and values to rendered cell sizes. Use numbered single-line channel labels without repeated metric suffixes; shorten labels or hide cell values when needed. Hover shows full channel names and coefficients; CSV data is unchanged.

@@ -111,5 +111,5 @@ class ExportOptions(W.QWidget):
             file_information={r['config'].path:info.get(pre.research.file_key(r),{}) for r in records}
             export_results([(r['config'].path,r['result'],r['details']) for r in records],destination,save_records=True,stages=False,metrics=metrics,channels=channels,file_information=file_information)
             target.sources=[];target._analysis_selection=None
-            target.import_paths(sorted(destination.glob('*.csv')),interactive=False)
+            target.import_paths(sorted(destination.glob('*_pretreat.csv')),interactive=False)
         except Exception as exc:self.workspace.host.message(str(exc))

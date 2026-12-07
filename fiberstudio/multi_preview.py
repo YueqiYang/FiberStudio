@@ -161,7 +161,11 @@ class MultiChannelPreview(W.QWidget):
         position=order.index(axes[index]._channel_key) if index<len(axes) else order.index(axes[-1]._channel_key)+1
         order.insert(position,key);self.reorder(order)
 
+    def showEvent(self,event):
+        super().showEvent(event);self.refresh(True)
+
     def refresh(self,force=False):
+        if not self.isVisible():self.signature=None;return
         if getattr(self.workspace.host,"_restoring_project",False):return
         record=self.workspace.record();config=record['config'] if record else None;table=record.get('result') if record else None
         state=self.state()
@@ -213,9 +217,10 @@ class MultiChannelPreview(W.QWidget):
         else:
             axes=np.atleast_1d(self.figure.subplots(len(selected),1,sharex=True));table=record['result'];time=table['Time(s)'].to_numpy(float)
             for i,(ax,name) in enumerate(zip(axes,selected)):
-                column=self.columns[name][metric];tx,ty=reduce_trace(time,table[column].to_numpy(float))
+                column=self.columns[name][metric]
                 color=preview_color(record['frame'],name) or ['#405f80','#748b77','#a16e54','#887a98'][i%4]
-                ax.plot(tx,ty,color=color,lw=.85);style_axis(ax);ax.tick_params(labelbottom=True);ax._channel_key=name
+                from .plots import adaptive_line
+                adaptive_line(ax,time,table[column].to_numpy(float),color=color,lw=.85);style_axis(ax);ax.tick_params(labelbottom=True);ax._channel_key=name
                 unit='Z-score' if metric=='z' else (r'$\Delta R/R_0$' if column.endswith(' | dR_R0') else r'$\Delta F/F_0$') if metric=='dff' else self.tx('最终信号','Final signal')
                 ax.set_ylabel(name+'\n'+unit,rotation=0,ha='right',va='center',labelpad=12)
             axes[-1].set_xlabel('Time (s)');apply_plot_font(self.figure,self.workspace.host.plot_font_size)

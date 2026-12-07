@@ -38,63 +38,63 @@ from .updating import (prepare_update, installed_redirect, adopt_install, atomic
 
 
 STYLE = """
-QMainWindow, QWidget#root { background: #f7f7f5; color: #292d32; }
-QWidget { font-family: 'Microsoft YaHei', 'Segoe UI'; font-size: 12px; color: #292d32; }
-QFrame#header { background: #f7f7f5; border-bottom: 1px solid #d9d9d5; }
+QMainWindow, QWidget#root { background: #fafaf9; color: #252927; }
+QWidget { background: #fafaf9; font-family: 'Microsoft YaHei', 'Segoe UI'; font-size: 12px; color: #252927; }
+QFrame#header { background: #fafaf9; border-bottom: 1px solid #e5e7e5; }
 QLabel#brand { color: #22272c; font-size: 18px; font-weight: 600; }
 QLabel#tagline { color: #8a8b89; font-size: 10px; padding-left: 0; }
-QGroupBox { background: transparent; border: none; border-top: 1px solid #deded9; border-radius: 0; margin-top: 20px; padding: 14px 0 6px; font-weight: 500; }
-QGroupBox::title { subcontrol-origin: margin; left: 0; padding: 0 9px 0 0; color: #70736f; }
+QGroupBox { background: transparent; border: none; border-top: 1px solid #e3e5e2; border-radius: 0; margin-top: 20px; padding: 14px 0 6px; font-weight: 500; }
+QGroupBox::title { subcontrol-origin: margin; left: 0; padding: 0 9px 0 0; color: #707670; }
 QGroupBox#tabSection { border: none; margin: 0; padding: 12px 6px 8px; }
 QGroupBox#eventsSection { margin-top: 11px; padding: 4px 0 0; }
 QGroupBox#dataFilesSection { margin-top: 14px; padding: 5px 0 0; }
-QLineEdit, QDoubleSpinBox, QComboBox { background: #ffffff; border: 1px solid #d4d6d5; border-radius: 3px; padding: 4px 6px; min-height: 18px; selection-background-color: #e2e8ef; selection-color: #233f5b; }
-QLineEdit:focus, QDoubleSpinBox:focus, QComboBox:focus { border-color: #667f9c; }
-QLineEdit:disabled, QDoubleSpinBox:disabled, QComboBox:disabled { background: #efefec; color: #999c9c; border-color: #e3e4e0; }
-QPushButton { background: #ffffff; border: 1px solid #d4d6d5; border-radius: 3px; padding: 6px 11px; font-weight: 400; }
-QPushButton:hover { background: #eeeeeb; border-color: #b4b8b8; }
-QToolButton { background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 4px; }
-QToolButton:hover { background: #e9eceb; }
-QToolButton:checked { background: #d7dcde; border: 1px solid #98a3a8; padding: 4px; }
-QPushButton:checked { background: #d7dcde; border: 1px solid #98a3a8; padding: 6px 11px; }
-QPushButton:pressed { background: #e4e6e5; }
-QPushButton:disabled { color: #a6aaa9; background: #f5f5f2; border-color: #e3e4e0; }
-QPushButton#primary { background: #3c5877; color: white; border: 1px solid #3c5877; font-size: 12px; font-weight: 500; padding: 10px; }
-QPushButton#primary:hover { background: #304a67; }
-QPushButton#primary:disabled { background: #a1aebb; border-color: #a1aebb; }
-QPushButton#secondary { background: #ffffff; color: #3c5877; border: 1px solid #c5cdd4; padding: 9px; }
-QPushButton#headerAction { background: transparent; border: none; color: #60696e; padding: 2px 6px; }
-QPushButton#headerAction:hover { background: #eaece9; }
-QListWidget, QTableWidget, QPlainTextEdit { background: #ffffff; border: 1px solid #dedfdb; border-radius: 0; selection-background-color: #e6ebf0; selection-color: #283f57; gridline-color: #ededeb; }
+QLineEdit, QDoubleSpinBox, QComboBox { background: #f3f4f3; border: 1px solid #dddfdd; border-radius: 8px; padding: 4px 6px; min-height: 18px; selection-background-color: #e5eee8; selection-color: #275d4a; }
+QLineEdit:focus, QDoubleSpinBox:focus, QComboBox:focus { border-color: #237a67; }
+QLineEdit:disabled, QDoubleSpinBox:disabled, QComboBox:disabled { background: #f1f2f0; color: #858b86; border-color: #e5e7e3; }
+QPushButton { background: #ffffff; border: 1px solid #dddfdd; border-radius: 8px; padding: 6px 11px; font-weight: 400; }
+QPushButton:hover { background: #f3f4f3; border-color: #c7ccc8; }
+QToolButton { background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 4px; }
+QToolButton:hover { background: #f0f2ef; }
+QToolButton:checked { background: #e6eeea; border: 1px solid #8caa9b; padding: 4px; }
+QPushButton:checked { background: #e6eeea; border: 1px solid #8caa9b; padding: 6px 11px; }
+QPushButton:pressed { background: #e9ede9; }
+QPushButton:disabled { color: #a6aaa9; background: #f5f6f3; border-color: #e5e7e3; }
+QPushButton#primary { background: #237a67; color: white; border: 1px solid #237a67; font-size: 12px; font-weight: 500; padding: 10px; }
+QPushButton#primary:hover { background: #1c6454; }
+QPushButton#primary:disabled { background: #a4b7ae; border-color: #a4b7ae; }
+QPushButton#secondary { background: #ffffff; color: #237a67; border: 1px solid #dddfdd; padding: 9px; }
+QPushButton#headerAction { background: transparent; border: none; color: #626a65; padding: 2px 6px; }
+QPushButton#headerAction:hover { background: #f0f2ef; }
+QListWidget, QTableWidget, QPlainTextEdit { background: #ffffff; border: 1px solid #dddfdd; border-radius: 0; selection-background-color: #e8f3ef; selection-color: #275d4a; gridline-color: #eff0ed; }
 QListWidget::item { padding: 4px 6px; border: 1px solid transparent; }
-QListWidget::item:selected { background: #e6ebf0; color: #283f57; padding: 4px 6px; border: 1px solid transparent; }
-QTabWidget::pane { border: none; border-top: 1px solid #d9dcd9; background: white; border-radius: 0; }
-QTabBar::tab { background: transparent; padding: 10px 17px; margin-right: 4px; border: none; border-bottom: 2px solid transparent; color: #7a807f; }
-QTabBar::tab:selected { background: transparent; color: #2e4258; font-weight: 500; border-bottom: 2px solid #3c5877; }
-QTabBar::tab:hover { color: #263e57; background: #f0f1ee; }
+QListWidget::item:selected { background: #e8f3ef; color: #275d4a; padding: 4px 6px; border: 1px solid transparent; }
+QTabWidget::pane { border: none; border-top: 1px solid #e1e4df; background: white; border-radius: 0; }
+QTabBar::tab { background: transparent; padding: 10px 17px; margin-right: 4px; border: none; border-bottom: 2px solid transparent; color: #707670; }
+QTabBar::tab:selected { background: transparent; color: #252927; font-weight: 500; border-bottom: 2px solid #237a67; }
+QTabBar::tab:hover { color: #252927; background: #f3f4f1; }
 QTabBar::scroller { width: 58px; }
-QTabBar QToolButton { background: #f6f6f3; border: 1px solid #d9dcd9; border-radius: 0; padding: 0; margin: 0; min-width: 26px; max-width: 26px; }
-QTabBar QToolButton:hover { background: #e6ebf0; }
-QTabBar QToolButton:disabled { background: #f6f6f3; color: #a6aaa9; }
-QHeaderView::section { background: #f6f6f3; color: #797e7c; font-weight: 400; padding: 6px; border: none; border-bottom: 1px solid #e0e2df; }
+QTabBar QToolButton { background: #f7f8f5; border: 1px solid #e1e4df; border-radius: 0; padding: 0; margin: 0; min-width: 26px; max-width: 26px; }
+QTabBar QToolButton:hover { background: #e8f3ef; }
+QTabBar QToolButton:disabled { background: #f7f8f5; color: #a6aaa9; }
+QHeaderView::section { background: #f7f8f5; color: #707670; font-weight: 400; padding: 6px; border: none; border-bottom: 1px solid #e3e5e0; }
 QScrollArea { border: none; background: transparent; }
 QScrollBar:vertical { width: 7px; background: transparent; }
-QScrollBar::handle:vertical { background: #d4d7d4; min-height: 25px; border-radius: 3px; }
+QScrollBar::handle:vertical { background: #d5d9d3; min-height: 25px; border-radius: 8px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar:horizontal { height: 7px; background: transparent; }
-QScrollBar::handle:horizontal { background: #d4d7d4; min-width: 25px; border-radius: 3px; }
+QScrollBar::handle:horizontal { background: #d5d9d3; min-width: 25px; border-radius: 8px; }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
-QWidget#sidePanel, QWidget#sideShell { background: #f3f3f0; }
-QSplitter::handle { background: #efefec; }
-QSplitter::handle:hover { background: #dee4e7; }
+QWidget#sidePanel, QWidget#sideShell { background: #fafaf9; }
+QSplitter::handle { background: #f1f2f0; }
+QSplitter::handle:hover { background: #e2e9e2; }
 QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 19px; border: none; background: transparent; }
 QComboBox::down-arrow { image: url("ICON_DOWN"); width: 10px; height: 7px; }
 QToolTip { background: #343e48; color: white; border: none; padding: 6px; }
-QLabel#status { color: #858c8b; padding: 5px 0; background: transparent; border-top: 1px solid #e0e2df; font-size: 11px; }
+QLabel#status { color: #707670; padding: 5px 0; background: transparent; border-top: 1px solid #e3e5e0; font-size: 11px; }
 QToolBar { background: white; border: none; spacing: 3px; }
 QCheckBox { spacing: 6px; }
-QFrame#header QToolButton { border: 1px solid transparent; padding: 6px 10px; background: transparent; color: #60696e; }
-QFrame#header QToolButton:hover { background: #eaece9; }
+QFrame#header QToolButton { border: 1px solid transparent; padding: 6px 10px; background: transparent; color: #626a65; }
+QFrame#header QToolButton:hover { background: #f0f2ef; }
 """
 STYLE = STYLE.replace("ICON_DOWN", (Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1])) / "assets" / "chevron.svg").as_posix())
 
@@ -735,6 +735,7 @@ class Window(W.QMainWindow):
         self.export_images.toggled.connect(self.update_enabled)
         self.heat_strip = HorizontalStrip(self.heat_controls_widget)
         preview_layout.addWidget(self.heat_strip)
+        self.heat_canvas._fiber_popup_heat_controls=lambda:(self.palette,self.auto_color,self.color_min,self.color_max)
 
         self.events_box = W.QGroupBox()
         self.events_box.setObjectName("eventsSection")
@@ -929,6 +930,8 @@ class Window(W.QMainWindow):
         f = QtGui.QFont("Microsoft YaHei")
         f.setPixelSize(self.ui_font_size)
         self.setFont(f)
+        for dialog in self.findChildren(W.QDialog):
+            if dialog.property('fiberPlotWindow'):dialog.setStyleSheet(style);dialog.setFont(f)
         for table in (self.event_table, self.data_table):
             table.verticalHeader().setDefaultSectionSize(max(25, round(self.ui_font_size * 2.2)))
         self.event_table.setMinimumHeight(max(82, round(self.ui_font_size * 5.5)))
@@ -1403,6 +1406,8 @@ class Window(W.QMainWindow):
         W.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try:
             for path in paths:
+                from .importing import is_event_sidecar
+                if is_event_sidecar(path):continue
                 self.status.setText(self.t("importing") + " " + Path(path).name)
                 W.QApplication.processEvents()
                 sheet = None
@@ -2349,14 +2354,17 @@ class Window(W.QMainWindow):
             if target is not None:target.load_project(path)
             return
         try:
-            if Path(path).stat().st_size>4*1024*1024:
+            with Path(path).open('r',encoding='utf-8') as header_file:
+                checkpoint_file='fiberstudio-checkpoint' in header_file.read(256)
+            if checkpoint_file or Path(path).stat().st_size>4*1024*1024:
                 from .project_io import read_project
                 def loaded(value):
                     project,prepared=value;self.restore_project(project,prepared=prepared)
                     self.project_path=str(Path(path).resolve());self.remember_project(self.project_path);self.update_project_title();self.mark_loaded_project_clean()
                     self.status.setText(('Project opened: ' if self.lang=='en' else '已打开项目：')+self.project_path)
                 self.start_project_io(lambda worker:read_project(path,worker),loaded);return
-            self.restore_project(json.loads(Path(path).read_text(encoding="utf-8")))
+            from .checkpoint_store import read_project_json
+            self.restore_project(read_project_json(path))
             self.project_path=str(Path(path).resolve());self.remember_project(self.project_path);self.update_project_title()
             self.mark_loaded_project_clean()
         except Exception as exc:

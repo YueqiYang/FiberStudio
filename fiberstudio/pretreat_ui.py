@@ -26,9 +26,30 @@ class PretreatWorker(QtCore.QThread):
     def __init__(self, jobs):
         super().__init__()
         self.jobs = jobs
+        self.checkpoint=None
+        self.timings={}
 
     def run(self):
-        successes, failures = [], []
+        import time
+        started=time.perf_counter();successes, failures = [], []
+        if self.checkpoint is not None:
+            from .result_cache import resolve_results
+            from .updating import atomic_json
+            def check():
+                if self.isInterruptionRequested():raise InterruptedError()
+            try:
+                self.progress.emit('Saving recovery checkpoint / 正在保存恢复点')
+                path,snapshot=self.checkpoint
+                value=resolve_results(snapshot,check);check()
+                from .checkpoint_store import write_checkpoint
+                write_checkpoint(path,value);check()
+                self.timings['checkpoint_s']=time.perf_counter()-started
+            except InterruptedError:
+                self.completed.emit([],[]);return
+            except Exception as error:
+                self.completed.emit([],[(self.jobs[0][0],'Recovery checkpoint failed; processing not started / 恢复点保存失败，未开始处理: '+str(error))]);return
+            finally:self.checkpoint=None
+        processing=time.perf_counter()
         for job in self.jobs:
             index,frame,config,previous_details=job[:4]
             stage=job[4] if len(job)>4 else "all"
@@ -59,6 +80,7 @@ class PretreatWorker(QtCore.QThread):
                 break
             except Exception as exc:
                 failures.append((index, str(exc)))
+        self.timings["processing_s"]=time.perf_counter()-processing
         self.completed.emit(successes, failures)
 
 
@@ -71,6 +93,7 @@ class PretreatWorkspace(W.QWidget):
         self.channel_index = -1
         self.loading = False
         self.worker = None
+        self._draw_timer=QtCore.QTimer(self);self._draw_timer.setSingleShot(True);self._draw_timer.timeout.connect(self.draw)
         self._pending=False
         self.selector = None
         self.selection_target = None
@@ -325,7 +348,7 @@ class PretreatWorkspace(W.QWidget):
         self.add_event_button=self.button('新增事件','Add event',lambda:add_event(self))
         self.delete_event_button=self.button('删除事件','Delete event',lambda:delete_event(self));self.delete_event_button.setEnabled(False)
         self.copy_event_button=self.button('复制事件表','Copy event table',self.copy_event_table)
-        for button in (self.add_event_button,self.delete_event_button,self.copy_event_button):button.setMinimumWidth(0);button.setSizePolicy(W.QSizePolicy.Expanding,W.QSizePolicy.Fixed);event_row.addWidget(button,1)
+        for button in (self.add_event_button,self.delete_event_button,self.copy_event_button):button.setMinimumWidth(0);button.setSizePolicy(W.QSizePolicy.Ignored,W.QSizePolicy.Fixed);event_row.addWidget(button,1)
         self.event_table.itemSelectionChanged.connect(lambda:self.delete_event_button.setEnabled(bool(self.event_table.selectionModel().selectedRows()) and not self.busy()))
         bf.addRow(event_actions)
         self.event_selection=W.QLineEdit();self.event_selection.setPlaceholderText('1,2,3 / 1-5 / 1-2,4-5')
@@ -415,23 +438,23 @@ class PretreatWorkspace(W.QWidget):
         self.preview_buttons_layout.setContentsMargins(0,0,0,0);self.preview_checks={}
         top.addWidget(self.preview_buttons,1)
         self.show_offset=self.check("扣Offset曲线","Offset trace")
-        top.addWidget(self.show_offset);self.show_offset.toggled.connect(self.draw)
+        top.addWidget(self.show_offset);self.show_offset.toggled.connect(self.schedule_draw)
         self.visibility_button=W.QToolButton();self.visibility_button.setPopupMode(W.QToolButton.InstantPopup)
         self.text_bindings.append((self.visibility_button,'显示与隐藏','Show / hide'))
         visibility_menu=W.QMenu(self.visibility_button);self.visibility_button.setMenu(visibility_menu);top.addWidget(self.visibility_button)
         self.preview_visibility={}
         for key,zh,en in (('baseline','Fitting Baseline','Fitting Baseline'),('offset','Offset','Offset'),('fit','漂白拟合区间','Bleaching fit intervals'),('h','横向 Cursor','Horizontal cursors'),('v','纵向 Cursor','Vertical cursors')):
             action=visibility_menu.addAction('');action.setCheckable(True);action.setChecked(True)
-            self.text_bindings.append((action,zh,en));self.preview_visibility[key]=action;action.toggled.connect(self.draw)
+            self.text_bindings.append((action,zh,en));self.preview_visibility[key]=action;action.toggled.connect(self.schedule_draw)
         self.selection_note=self.label("按住 Ctrl 在第一幅原始图上拖选，按当前子页及拖选目标设置区间；也可先点拖选按钮。横轴单位为秒。",
                                        "Ctrl-drag on the first raw plot using the current subtab and drag target, or use a selection button. Time is in seconds.")
         self.preview_strip=HorizontalStrip(preview_controls)
         pl.addWidget(self.preview_strip)
         panel_controls=W.QWidget();panel_row=W.QHBoxLayout(panel_controls);panel_row.setContentsMargins(0,0,0,0)
         self.show_events=self.check('显示事件','Show events',False);self.preview_visibility['events']=self.show_events
-        self.show_events.toggled.connect(self.draw);panel_row.addWidget(self.show_events)
+        self.show_events.toggled.connect(self.schedule_draw);panel_row.addWidget(self.show_events)
         for key,zh,en in (('raw','原始荧光','Raw Fluo.'),('bleach','漂白矫正','Bleach corrected'),('final','最终信号','Final signal')):
-            box=self.check(zh,en,True);self.preview_visibility[key]=box;box.toggled.connect(self.draw);panel_row.addWidget(box)
+            box=self.check(zh,en,True);self.preview_visibility[key]=box;box.toggled.connect(self.schedule_draw);panel_row.addWidget(box)
         panel_row.addStretch();pl.addWidget(panel_controls);pl.addWidget(self.selection_note)
         self.figure=Figure(figsize=(10,8),facecolor="white")
         self.canvas=FigureCanvasQTAgg(self.figure)
@@ -440,16 +463,20 @@ class PretreatWorkspace(W.QWidget):
         self.navigation=PlotNavigation(self.canvas,self.toolbar)
         from .plot_cursors import CursorManager
         self.canvas.cursors=CursorManager(self.canvas,self.toolbar,lambda:self.host.lang);self.canvas.cursors.add_toolbar_menu()
+        self.canvas.cursors.add_event_callback=lambda onset:add_event(self,onset)
         from .time_display import TIME_MODES,TimeAxisControl
         self.preview_unit=NoWheelComboBox();self.preview_unit.addItems(TIME_MODES);self.preview_unit.setCurrentText("s")
-        self.preview_unit.currentTextChanged.connect(self.draw)
+        self.preview_unit.currentTextChanged.connect(self.schedule_draw)
         self.toolbar.addWidget(self.preview_unit)
         self.time_axis_control=TimeAxisControl(self.canvas,self.preview_unit.currentText,self.preview_unit.setCurrentText,lambda:self.host.lang)
         from .interval_editor import IntervalEditor
         self.interval_editor=IntervalEditor(self)
         pl.addWidget(self.toolbar)
         from .plot_viewport import PlotViewport
-        self.plot_viewport=PlotViewport(self.canvas,lambda:self.host.lang);pl.addWidget(self.plot_viewport,1)
+        self.plot_viewport=PlotViewport(self.canvas,lambda:self.host.lang)
+        self.preview_plot_scroll=W.QScrollArea();self.preview_plot_scroll.setWidgetResizable(True);self.preview_plot_scroll.setFrameShape(W.QFrame.NoFrame)
+        self.preview_plot_scroll.setWidget(self.plot_viewport);pl.addWidget(self.preview_plot_scroll,1)
+        self.plot_viewport.dock_horizontal(pl)
         self.table=W.QTableWidget();self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
         from .multi_preview import MultiChannelPreview
         self.multi_preview=MultiChannelPreview(self)
@@ -470,9 +497,10 @@ class PretreatWorkspace(W.QWidget):
         self.splitter.addWidget(right);self.splitter.setSizes([350,1050])
         self.splitter.enable_sidebar_toggle(lambda:self.host.lang)
         self.preview_channel.currentIndexChanged.connect(self.preview_channel_changed)
-        self.metric.currentIndexChanged.connect(self.draw)
-        self.channel_tabs.currentChanged.connect(self.draw)
-        self.side_tabs.currentChanged.connect(self.draw)
+        self.metric.currentIndexChanged.connect(self.schedule_draw)
+        self.channel_tabs.currentChanged.connect(self.schedule_draw)
+        self.side_tabs.currentChanged.connect(self.schedule_draw)
+        self.tabs.currentChanged.connect(self.schedule_draw)
         for widget in (self.motion_exclude,self.bleach_exclude,self.dff,self.z):
             widget.toggled.connect(self.apply_global)
         for widget in (self.pre,self.post,self.f0_start,self.f0_end):
@@ -552,6 +580,8 @@ class PretreatWorkspace(W.QWidget):
         if self.busy():return
         errors=[];template=None
         for path in paths:
+            from .importing import is_event_sidecar
+            if is_event_sidecar(path):continue
             try:
                 if any(r["config"].path==str(Path(path).resolve()) for r in self.records):continue
                 sheet=None
@@ -719,7 +749,8 @@ class PretreatWorkspace(W.QWidget):
             if not ok:return
             current=self.host.session_snapshot()
             (folder/('before-restore-'+datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.json')).write_text(json.dumps(current,ensure_ascii=False,indent=2),encoding='utf-8')
-            self.host.restore_project(json.loads((folder/name).read_text(encoding='utf-8')))
+            from .checkpoint_store import read_project_json
+            self.host.restore_project(read_project_json(folder/name))
         except Exception as exc:self.host.message(str(exc))
 
     def event_selection_changed(self,*_):
@@ -1297,12 +1328,14 @@ class PretreatWorkspace(W.QWidget):
             checkpoint=self.host.preference_path.parent/'recovery'
             checkpoint.mkdir(parents=True,exist_ok=True)
             recovery=checkpoint/('before-processing-'+datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.json')
-            recovery.write_text(json.dumps(self.host.session_snapshot(commit=False),ensure_ascii=False,indent=2),encoding='utf-8')
+            from .result_cache import defer_results
+            with defer_results():snapshot=self.host.session_snapshot(commit=False)
         except Exception as exc:
             self.host.message(self.tx('无法创建恢复点，尚未启动处理：','Could not create a recovery checkpoint; processing was not started: ')+str(exc));return
         self._statistics_recompute=any(r.get("statistics") is not None for r in self.records)
         self._pending=True
         self.worker=PretreatWorker(jobs)
+        self.worker.checkpoint=(recovery,snapshot)
         self.worker.curves_only=all(job[3] is not None and len(job)==4 for job in jobs)
         for widget in (self.files,self.mapping,self.batch_settings,self.channel_form,self.normalization,self.save,*self.channel_scrolls,self.mode,self.host.mode,self.host.file_menu_button,self.curves,self.statistics):widget.setEnabled(False)
         self.offset_levels_button.setEnabled(False)
@@ -1378,7 +1411,15 @@ class PretreatWorkspace(W.QWidget):
             self.host.message(self.tx('以下通道未完成，其他通道的成功结果已保留：\n','These channels failed; successful results for the other channels were retained:\n')+'\n'.join(channel_errors))
         if failures:self.host.message("\n".join(Path(self.records[i]["config"].path).name+": "+error for i,error in failures))
 
+    def schedule_draw(self,*_):
+        if hasattr(self,'preview') and not self.preview.isVisible():
+            self._preview_dirty=True
+            if hasattr(self,'multi_preview'):self.multi_preview.refresh()
+            return
+        if not self._draw_timer.isActive():self._draw_timer.start(0)
+
     def draw(self,*_):
+        self._draw_timer.stop();self._preview_dirty=False
         if getattr(self.host,"_restoring_project",False):return
         if self.loading:return
         if hasattr(self,'multi_preview'):self.multi_preview.refresh()
@@ -1416,13 +1457,14 @@ class PretreatWorkspace(W.QWidget):
         info=record.get("bleach_details")
         if base is None and result is not None:base=record.get("base_result",result);info=record["details"]
         count=3 if result is not None else (2 if channel.levels_confirmed else 1)
+        self.canvas.setMinimumHeight(190*count)
         self.figure.set_layout_engine("constrained");axes=np.atleast_1d(self.figure.subplots(count,1,sharex=True))
         from .core import preview_color
         trace_color=preview_color(record["frame"],channel.name) or "#405f80"
         def plot(ax,y,label,color=None,alpha=1,times=None,autoscale=True):
             bounds=ax.dataLim.frozen()
-            tx,ty=reduce_trace(time if times is None else times,y)
-            line,=ax.plot(tx,ty,label=label,color=color or trace_color,lw=.8,alpha=alpha,scalex=autoscale,scaley=autoscale)
+            from .plots import adaptive_line
+            line=adaptive_line(ax,time if times is None else times,y,label=label,color=color or trace_color,lw=.8,alpha=alpha,scalex=autoscale,scaley=autoscale)
             if not autoscale:
                 line._fiber_autoscale_exclude=True
                 ax.dataLim.set(bounds)

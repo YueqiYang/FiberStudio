@@ -173,7 +173,12 @@ def level_value(spec, time, raw):
 BLEACH_PARAMETERS={'linear':['m','C'],'single':['A','tau','C'],'double':['A1','A2','tau1','tau2','C']}
 
 
-def fit_curve(time, adjusted, level, channel, mask):
+def fit_curve(time, adjusted, level, channel, mask, cancelled=None):
+    from .fit_cache import cached_fit
+    return cached_fit(_fit_curve_uncached,time,adjusted,level,channel,mask,cancelled)
+
+
+def _fit_curve_uncached(time, adjusted, level, channel, mask, cancelled=None):
     """Robust parametric models or an asymmetric penalized smoother in log space."""
     x = time - time[0]
     valid = mask & np.isfinite(adjusted)
@@ -206,6 +211,7 @@ def fit_curve(time, adjusted, level, channel, mask):
         baseline = z.copy()
         converged = False
         for iteration in range(100):
+            if cancelled and cancelled():raise InterruptedError("Cancelled / 已取消")
             new = spsolve(sparse.diags(weights, format="csc") + penalty, weights*z)
             change = np.max(np.abs(new-baseline))
             baseline = new
@@ -226,19 +232,26 @@ def fit_curve(time, adjusted, level, channel, mask):
     duration = max(float(x[-1]), 1.)
     limit = max(float(np.max(np.abs(y)))*10, spread*10, 1.)
     fixed = channel.fixed_constant
+    exponential_cache=[None,None,None]
+    def exponentials(p,xx):
+        if exponential_cache[0] is xx and exponential_cache[1] is not None and np.array_equal(exponential_cache[1],p):return exponential_cache[2]
+        terms=(np.exp(-xx/p[1]),) if channel.model=='single' else (np.exp(-xx/p[2]),np.exp(-xx/p[3]))
+        exponential_cache[:]=[xx,np.array(p,copy=True),terms];return terms
     def evaluate(p, xx):
+        if cancelled and cancelled():raise InterruptedError("Cancelled / 已取消")
         c = level if fixed else p[-1]
         if channel.model == "linear":
             return c + p[0]*xx
         if channel.model == "single":
-            return c + p[0]*np.exp(-xx/p[1])
-        return c + p[0]*np.exp(-xx/p[2]) + p[1]*np.exp(-xx/p[3])
+            return c + p[0]*exponentials(p,xx)[0]
+        e1,e2=exponentials(p,xx)
+        return c + p[0]*e1 + p[1]*e2
     def jacobian(p,xx):
         if channel.model=='linear':parts=[xx]
         elif channel.model=='single':
-            e=np.exp(-xx/p[1]);parts=[e,p[0]*e*xx/p[1]**2]
+            e=exponentials(p,xx)[0];parts=[e,p[0]*e*xx/p[1]**2]
         else:
-            e1=np.exp(-xx/p[2]);e2=np.exp(-xx/p[3])
+            e1,e2=exponentials(p,xx)
             parts=[e1,e2,p[0]*e1*xx/p[2]**2,p[1]*e2*xx/p[3]**2]
         if not fixed:parts.append(np.ones_like(xx))
         return np.column_stack(parts)[:,free]
@@ -272,9 +285,10 @@ def fit_curve(time, adjusted, level, channel, mask):
         parameters=template.copy();parameters[free]=values;return parameters
     if free:
         lower,upper=np.asarray(low)[free],np.asarray(high)[free]
-        fits=[least_squares(lambda values:evaluate(expand(values),x[coarse])-y,np.clip(np.asarray(start)[free],lower+1e-10,upper-1e-10),bounds=(lower,upper),jac=lambda values:jacobian(expand(values),x[coarse]),x_scale='jac',loss='soft_l1',f_scale=noise,max_nfev=1500) for start in starts]
+        coarse_x=x[coarse];fit_x=x[valid];fit_y=adjusted[valid]
+        fits=[least_squares(lambda values:evaluate(expand(values),coarse_x)-y,np.clip(np.asarray(start)[free],lower+1e-10,upper-1e-10),bounds=(lower,upper),jac=lambda values:jacobian(expand(values),coarse_x),x_scale='jac',loss='soft_l1',f_scale=noise,max_nfev=1500) for start in starts]
         best=min(fits,key=lambda fit:fit.cost)
-        best=least_squares(lambda values:evaluate(expand(values),x[valid])-adjusted[valid],best.x,bounds=(lower,upper),jac=lambda values:jacobian(expand(values),x[valid]),x_scale='jac',loss='soft_l1',f_scale=noise,max_nfev=3000)
+        best=least_squares(lambda values:evaluate(expand(values),fit_x)-fit_y,best.x,bounds=(lower,upper),jac=lambda values:jacobian(expand(values),fit_x),x_scale='jac',loss='soft_l1',f_scale=noise,max_nfev=3000)
         parameters=expand(best.x);converged=bool(best.success)
     else:parameters=template;converged=True
     curve = evaluate(parameters, x)
@@ -371,54 +385,74 @@ def process(frame, config, progress=None, cancelled=None, stage="all", previous=
             output=output.drop(columns=stale)
         signals={c.name:output[c.name+" | bleach"].to_numpy(float) for c in channels if c.name+" | bleach" in output}
     else:
-        for i, channel in enumerate(channels):
-            if selected is not None and channel.name not in selected:continue
-            if cancelled and cancelled():
-                raise InterruptedError("Cancelled / 已取消")
-            if progress:
-                progress(i, len(channels)*2, channel.name)
-            try:
-                if channel.derived_from and (channel.derived_from not in signals or channel.derived_reference not in signals):
-                    raise ValueError(channel.name+": Run source bleaching correction first / 请先执行Ratio来源通道的漂白矫正")
-                raw = ratio_values(signals[channel.derived_from],signals[channel.derived_reference],channel.name) if channel.derived_from else pd.to_numeric(frame[channel.name], errors="coerce").to_numpy(float)
-                offset, no = level_value(channel.offset, time, raw)
-                baseline, nb = level_value(channel.baseline, time, raw)
-                scale = baseline-offset
-                if scale <= 0:
-                    raise ValueError(f"{channel.name}: Fitting Baseline must exceed Offset / Fitting Baseline须大于Offset")
-                adjusted = raw-offset
-                mask = window_mask(time, channel.fit_regions) if channel.fit_regions else np.ones(len(time), bool)
-                if config.bleach_exclude:
-                    mask &= keep_motion
-                curve, fit = fit_curve(time, adjusted, scale, channel, mask)
-                if channel.model != "none" and np.any(np.isfinite(curve) & (curve <= 0)):
-                    raise ValueError(f"{channel.name}: fitted bleaching curve is not positive / 漂白拟合曲线非正，请调整区间或参数")
-                if channel.model == "none":
-                    corrected = adjusted.copy()
-                elif channel.form == "additive":
-                    corrected = scale + adjusted-curve
-                elif channel.form == "multiplicative":
-                    if np.any(np.isfinite(curve) & (curve <= max(1e-12,scale*1e-9))):
-                        raise ValueError(f"{channel.name}: fitted baseline is near zero / 漂白拟合接近零")
-                    corrected = scale*adjusted/curve
-                else:
-                    raise ValueError("Unknown correction form / 未知漂白矫正方式")
-                corrected[~np.isfinite(raw)] = np.nan
-                if fit.get("converged") is False:
-                    notices.append(f"{channel.name}: fit did not converge / 拟合未收敛")
-                signals[channel.name] = corrected
-                details[channel.name] = dict(offset=offset, offset_samples=no, fitting_baseline=baseline,
-                                             fitting_baseline_samples=nb, scale=scale, fit=fit)
-                output[f"{channel.name} | raw"] = raw
-                output[f"{channel.name} | offset"] = adjusted
-                output[f"{channel.name} | fit"] = curve
-                output[f"{channel.name} | bleach"] = corrected
-            except ValueError as exc:
-                if stage!='bleach':raise
-                channel_errors[channel.name]=str(exc)
-                notices.append(f"{channel.name}: {exc}")
-                signals.pop(channel.name,None);details.pop(channel.name,None)
-                output=output.drop(columns=[col for col in output if col.startswith(channel.name+' | ')])
+        pending={};pool=None
+        independent=[c for c in channels if not c.derived_from and c.model!='none' and (selected is None or c.name in selected)]
+        if len(independent)>1 and len(time)>=10000:
+            from concurrent.futures import ThreadPoolExecutor
+            import os
+            memory_workers=max(1,(512*1024**2)//max(1,len(time)*8*20))
+            pool=ThreadPoolExecutor(max_workers=min(4,len(independent),os.cpu_count() or 1,memory_workers))
+            def independent_fit(channel):
+                if cancelled and cancelled():raise InterruptedError('Cancelled')
+                raw=pd.to_numeric(frame[channel.name],errors='coerce').to_numpy(float)
+                offset,_=level_value(channel.offset,time,raw);baseline,_=level_value(channel.baseline,time,raw)
+                scale=baseline-offset
+                if scale<=0:raise ValueError(channel.name+': Fitting Baseline must exceed Offset / Fitting Baseline须大于Offset')
+                mask=window_mask(time,channel.fit_regions) if channel.fit_regions else np.ones(len(time),bool)
+                if config.bleach_exclude:mask &= keep_motion
+                return fit_curve(time,raw-offset,scale,channel,mask,cancelled=cancelled)
+            pending={c.name:pool.submit(independent_fit,c) for c in independent}
+        try:
+            for i, channel in enumerate(channels):
+                if selected is not None and channel.name not in selected:continue
+                if cancelled and cancelled():
+                    raise InterruptedError("Cancelled / 已取消")
+                if progress:
+                    progress(i, len(channels)*2, channel.name)
+                try:
+                    if channel.derived_from and (channel.derived_from not in signals or channel.derived_reference not in signals):
+                        raise ValueError(channel.name+": Run source bleaching correction first / 请先执行Ratio来源通道的漂白矫正")
+                    raw = ratio_values(signals[channel.derived_from],signals[channel.derived_reference],channel.name) if channel.derived_from else pd.to_numeric(frame[channel.name], errors="coerce").to_numpy(float)
+                    offset, no = level_value(channel.offset, time, raw)
+                    baseline, nb = level_value(channel.baseline, time, raw)
+                    scale = baseline-offset
+                    if scale <= 0:
+                        raise ValueError(f"{channel.name}: Fitting Baseline must exceed Offset / Fitting Baseline须大于Offset")
+                    adjusted = raw-offset
+                    mask = window_mask(time, channel.fit_regions) if channel.fit_regions else np.ones(len(time), bool)
+                    if config.bleach_exclude:
+                        mask &= keep_motion
+                    curve, fit = pending.pop(channel.name).result() if channel.name in pending else fit_curve(time, adjusted, scale, channel, mask,cancelled=cancelled)
+                    if channel.model != "none" and np.any(np.isfinite(curve) & (curve <= 0)):
+                        raise ValueError(f"{channel.name}: fitted bleaching curve is not positive / 漂白拟合曲线非正，请调整区间或参数")
+                    if channel.model == "none":
+                        corrected = adjusted.copy()
+                    elif channel.form == "additive":
+                        corrected = scale + adjusted-curve
+                    elif channel.form == "multiplicative":
+                        if np.any(np.isfinite(curve) & (curve <= max(1e-12,scale*1e-9))):
+                            raise ValueError(f"{channel.name}: fitted baseline is near zero / 漂白拟合接近零")
+                        corrected = scale*adjusted/curve
+                    else:
+                        raise ValueError("Unknown correction form / 未知漂白矫正方式")
+                    corrected[~np.isfinite(raw)] = np.nan
+                    if fit.get("converged") is False:
+                        notices.append(f"{channel.name}: fit did not converge / 拟合未收敛")
+                    signals[channel.name] = corrected
+                    details[channel.name] = dict(offset=offset, offset_samples=no, fitting_baseline=baseline,
+                                                 fitting_baseline_samples=nb, scale=scale, fit=fit)
+                    output[f"{channel.name} | raw"] = raw
+                    output[f"{channel.name} | offset"] = adjusted
+                    output[f"{channel.name} | fit"] = curve
+                    output[f"{channel.name} | bleach"] = corrected
+                except ValueError as exc:
+                    if stage!='bleach':raise
+                    channel_errors[channel.name]=str(exc)
+                    notices.append(f"{channel.name}: {exc}")
+                    signals.pop(channel.name,None);details.pop(channel.name,None)
+                    output=output.drop(columns=[col for col in output if col.startswith(channel.name+' | ')])
+        finally:
+            if pool is not None:pool.shutdown(wait=True,cancel_futures=True)
     if stage=="bleach":
         return output,dict(stage="bleach",config=asdict(config),channels=details,warnings=notices,channel_errors=channel_errors,
             rwd_events=detect_events(time,events) if getattr(events,"records",None) is not None else [])

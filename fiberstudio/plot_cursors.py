@@ -45,7 +45,7 @@ class CursorManager(QtCore.QObject):
         for name,callback in (('draw_event',self.on_draw),('motion_notify_event',self.motion),('button_press_event',self.press),('button_release_event',self.release),('figure_leave_event',self.leave)):
             canvas.mpl_connect(name,callback)
         canvas.setFocusPolicy(QtCore.Qt.StrongFocus)
-    def axes(self):return [ax for ax in self.canvas.figure.axes if ax.axison and ax.get_visible() and ax.get_navigate() and (getattr(ax,"_fiber_time_axis",False) or ax.get_xlabel().startswith("Time"))]
+    def axes(self):return [ax for ax in self.canvas.figure.axes if ax.axison and (ax.get_visible() or getattr(ax,'_fiber_popped_out',False)) and ax.get_navigate() and (getattr(ax,"_fiber_time_axis",False) or ax.get_xlabel().startswith("Time"))]
     def state(self):return self.states.setdefault(self.scope,{'v':{},'h':{}})
     def set_context(self,scope,factor=1.,unit='s',axis_keys=None,time_view=True):
         keys=list(axis_keys or [])
@@ -149,6 +149,8 @@ class CursorManager(QtCore.QObject):
             if item['direction']=='v' and hasattr(self,'add_event_callback'):
                 menu.addAction('新增事件…' if self.language()=='zh' else 'Add event…',lambda:self.add_event_callback(float(self.state()['v'][str(item['number'])]['value'])))
             menu.addAction('Remove cursor' if self.language()!='zh' else '删除Cursor',lambda:self.remove(item['direction'],item['number']))
+            popup=getattr(self.canvas,'plot_popup',None)
+            if popup is not None:menu.addSeparator();popup.add_action(menu)
             point=QtCore.QPoint(round(event.x/self.canvas.devicePixelRatioF()),round(self.canvas.height()-event.y/self.canvas.devicePixelRatioF()))
             menu.exec_(self.canvas.mapToGlobal(point));return
         self.drag=item;self.canvas.widgetlock(self);self.canvas.setFocus()

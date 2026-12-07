@@ -241,6 +241,13 @@ def run_workflow_check(window, destination):
     assert window.current_source().selected_events == [0, 1, 3, 4]
     assert (ax.get_xlim(), ax.get_ylim()) == before and window.event_table.columnWidth(0) == 85
     window.grab().save(str(destination / "transposed_markers.png"))
+    # Exercise the single-subplot window in the frozen runtime as well.
+    original_title=ax.get_title();popup=window.raw_canvas.plot_popup.open(ax)
+    assert popup is not None and len([item for item in popup.figure.axes if item.axison and not hasattr(item,'_colorbar')])==1
+    popup.axis.set_title('Popup check');popup.canvas.draw();popup.grab().save(str(destination/'subplot_popup.png'))
+    popup.close();settle()
+    assert ax.get_visible() and ax.get_title()=='Popup check'
+    ax.set_title(original_title)
     # Batch filtering and malformed-file handling are exercised through the real importer.
     from .importing import find_matching_files, FolderImportDialog
     batch = destination / "batch_input"
@@ -270,7 +277,7 @@ def run_workflow_check(window, destination):
     (destination / "workflowcheck.json").write_text(json.dumps(dict(ok=True, selected_channel_only=True,
         files_analyzed=5, preview_independent=True, csv_only=True, images_only=True,
         separate_save_tab=True, analysis_log_language_refresh=True, fixed_page_navigation=True, result_controls_below_tabs=True, vertical_mean_panels=True, channel_drag_reorder=True, export_time_units=True,
-        optional_json=True, project_roundtrip=True, transposed_markers=True,
+        optional_json=True, project_roundtrip=True, transposed_markers=True, single_subplot_popup=True,
         marker_selection_preserves_scale=True, existing_axes_preserved=True,
         folder_batch_import=True, name_extension_filters=True, invalid_files_skipped=True,
         palette_previews=True, jet_and_blue_yellow=True, english_empty_state=True), indent=2), encoding="utf-8")

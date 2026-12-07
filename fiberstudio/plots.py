@@ -208,3 +208,33 @@ def reduce_trace(time, values, limit=30000):
     idx = np.sort((np.arange(count)[:, None] * size + np.stack([low, high, sep], axis=1)).ravel())
     idx = np.r_[idx, np.arange(count * size, len(time))]
     return time[idx], values[idx]
+
+
+def adaptive_line(ax,time,values,**options):
+    """Display envelope at screen resolution; zoom retrieves original local samples."""
+    import weakref
+    time=np.asarray(time);values=np.asarray(values)
+    initial_x,initial_y=reduce_trace(time,values,limit=max(1000,int(ax.bbox.width*4)))
+    line,=ax.plot(initial_x,initial_y,**options);line._fiber_full_trace=(time,values)
+    state={'key':None,'updating':False}
+    def update(*_):
+        if state['updating']:return
+        state['updating']=True
+        try:
+            left,right=sorted(ax.get_xlim());limit=max(1000,int(ax.bbox.width*4))
+            key=(left,right,limit)
+            if state['key']==key:return
+            state['key']=key
+            lo=max(0,int(np.searchsorted(time,left))-1);hi=min(len(time),int(np.searchsorted(time,right))+1)
+            x,y=reduce_trace(time[lo:hi],values[lo:hi],limit=limit)
+            line.set_data(x,y)
+        finally:state['updating']=False
+    line._fiber_update_trace=update;ax.callbacks.connect('xlim_changed',update)
+    canvas=ax.figure.canvas
+    if not hasattr(canvas,'_fiber_adaptive_lines'):
+        canvas._fiber_adaptive_lines=weakref.WeakSet()
+        def resized(*_):
+            for artist in list(canvas._fiber_adaptive_lines):artist._fiber_update_trace()
+        canvas.mpl_connect('resize_event',resized)
+    canvas._fiber_adaptive_lines.add(line)
+    return line

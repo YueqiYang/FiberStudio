@@ -5,7 +5,7 @@
 **From raw fiber-photometry recordings to alignment, kinetics and channel relationships.**
 
 Windows desktop · Local data processing · English / 简体中文  
-**v0.6.15** · 2026-11-25 · Created by **Yueqi Yang & Codex**
+**v0.6.17** · 2026-12-07 · Created by **Yueqi Yang & Codex**
 
 ### Pretreatment actions and file scope
 
@@ -299,3 +299,9 @@ Yes. Releases include both README languages and the changelog. Help opens the gu
 
 Created by **Yueqi Yang & Codex** · [中文说明](README.md) · [Changelog](CHANGELOG.md)
 
+
+### Plot windows and recovery records
+
+Right-click one subplot and choose “Open in pop-out window”. Multiple subplot windows are supported. Close the window or restore from its placeholder context menu to keep local edits and synchronize shared X limits and cursors.
+
+Formally saved project JSON remains self-contained. Automatic recovery records share data blocks; include their sibling `_blobs` folder when backing them up.

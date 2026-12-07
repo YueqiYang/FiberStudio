@@ -5,7 +5,7 @@
 **从原始光纤记录到事件对齐、动力学与多脑区分析。**
 
 Windows 桌面应用 · 全部数据本地处理 · 中文 / English  
-**v0.6.15** · 2026-11-25 · Created by **Yueqi Yang & Codex**
+**v0.6.17** · 2026-12-07 · Created by **Yueqi Yang & Codex**
 
 ### 预处理操作与文件范围
 
@@ -307,3 +307,9 @@ Inper 文件可在导入窗口选择 **Inper 格式**：第一行为表头，时
 
 Created by **Yueqi Yang & Codex** · [English guide](README.en.md) · [Changelog](CHANGELOG.md)
 
+
+### 独立图表窗口与恢复记录
+
+在单个子图上右键选择“弹窗打开”，可同时打开多个子图。关闭弹窗，或在原位置右键选择“恢复原位置”，保留该图修改并同步原本共享的 X 轴与 Cursor。
+
+正式保存的项目 JSON 仍自包含；自动恢复记录采用共享数据块，备份恢复记录时需同时保留其目录中的 `_blobs` 文件夹。

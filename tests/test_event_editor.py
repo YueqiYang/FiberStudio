@@ -1,4 +1,5 @@
 import copy
+import pytest
 import numpy as np
 import pandas as pd
 from PyQt5 import QtWidgets as W,QtCore
@@ -51,28 +52,35 @@ def test_project_local_event_add_delete_restore_and_export(view,app,tmp_path,mon
     assert not pre.delete_event_button.isEnabled() and not errors
 
 
-def test_cursor_add_event_prefills_exact_cursor_and_sampling_interval(view,monkeypatch):
+@pytest.mark.parametrize('preview',['multi','channel'])
+def test_cursor_add_event_prefills_exact_cursor_and_sampling_interval(view,monkeypatch,preview):
     _,pre,_,errors=view;seen=[]
     def accept(dialog):
         seen.append({k:float(v.text()) for k,v in dialog.fields.items()})
         dialog.name.setCurrentText('New at cursor');dialog.accept();return W.QDialog.Accepted
     monkeypatch.setattr(EventDialog,'exec_',accept)
-    pre.multi_preview.canvas.cursors.add_event_callback(7.12345)
+    manager=pre.multi_preview.canvas.cursors if preview=='multi' else pre.canvas.cursors
+    manager.add_event_callback(7.12345)
     assert seen[0]['onset']==7.12345
     time,_=current_events(pre);assert np.isclose(seen[0]['duration'],np.median(np.diff(time)))
     assert any(e['label']=='New at cursor' for e in current_events(pre)[1]) and not errors
 
 
-def test_cursor_context_menu_add_event_uses_seconds(view,app,monkeypatch):
+@pytest.mark.parametrize('preview',['multi','channel'])
+def test_cursor_context_menu_add_event_uses_seconds(view,app,monkeypatch,preview):
     from types import SimpleNamespace
-    _,pre,multi,errors=view;pre.tabs.setCurrentWidget(multi);multi.refresh(True);settle(app)
-    manager=multi.canvas.cursors;manager.fetch('v',1);manager.set_position('v',1,'7.5');multi.canvas.draw()
+    _,pre,multi,errors=view
+    pre.tabs.setCurrentWidget(multi if preview=='multi' else pre.preview)
+    if preview=='multi':multi.refresh(True);canvas=multi.canvas
+    else:pre.draw();canvas=pre.canvas
+    settle(app)
+    manager=canvas.cursors;manager.fetch('v',1);manager.set_position('v',1,'7.5');canvas.draw()
     seen=[];manager.add_event_callback=seen.append
     def choose(menu,*_):
         action=next(action for action in menu.actions() if action.text() in ('新增事件…','Add event…'))
         action.trigger();return action
     monkeypatch.setattr(W.QMenu,'exec_',choose)
-    ax=multi.figure.axes[0];x,y=ax.transData.transform((7.5,0));event=SimpleNamespace(button=3,inaxes=ax,x=x,y=(ax.bbox.y0+ax.bbox.y1)/2)
+    ax=canvas.figure.axes[0];x,y=ax.transData.transform((7.5,0));event=SimpleNamespace(button=3,inaxes=ax,x=x,y=(ax.bbox.y0+ax.bbox.y1)/2)
     manager.press(event);assert seen==[7.5] and not errors
 
 

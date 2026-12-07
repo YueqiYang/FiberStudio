@@ -1,10 +1,23 @@
 from pathlib import Path
 import os
+import json
 
 from PyQt5 import QtCore, QtWidgets as W
 from .display import WrappingLabel
 
 from .i18n import tr
+
+
+def is_event_sidecar(path):
+    """Recognize our exported event attachments without excluding raw event files."""
+    path=Path(path)
+    suffix='_events.csv'
+    if not path.name.lower().endswith(suffix):return False
+    manifest=path.with_name(path.name[:-len(suffix)]+'_pretreat.manifest.json')
+    try:
+        metadata=json.loads(manifest.read_text(encoding='utf-8'))
+        return metadata.get('format')=='fiberstudio-processed' and 'event_overrides' in metadata
+    except (OSError,ValueError):return False
 
 
 def find_matching_files(folder, contains="", extensions=(".csv", ".txt", ".xlsx"), recursive=True, excludes=""):
@@ -25,7 +38,7 @@ def find_matching_files(folder, contains="", extensions=(".csv", ".txt", ".xlsx"
         for name in files:
             path = Path(directory) / name
             lowered = name.casefold()
-            if path.suffix.lower() in allowed and all(word in lowered for word in words) and not any(word in lowered for word in excluded):
+            if path.suffix.lower() in allowed and all(word in lowered for word in words) and not any(word in lowered for word in excluded) and not is_event_sidecar(path):
                 found.append(str(path.resolve()))
         if not recursive:
             break

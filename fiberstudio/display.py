@@ -219,6 +219,17 @@ class WrappingPushButton(W.QPushButton):
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
+        self.sync_text_height()
+
+    def setText(self,text):
+        super().setText(text)
+        self.sync_text_height()
+
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        if event.type() in (QtCore.QEvent.FontChange,QtCore.QEvent.StyleChange):self.sync_text_height()
+
+    def sync_text_height(self):
         needed=self.heightForWidth(max(1,self.width()))
         if self.minimumHeight()!=needed:self.setMinimumHeight(needed);self.updateGeometry()
 

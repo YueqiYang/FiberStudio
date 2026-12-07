@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from PyQt5 import QtCore
 from .core import Source,read_table
+from .checkpoint_store import read_project_json
 from .pretreat import config_from_dict
 from .result_cache import unpack,analysis_unpack,resolve_results
 from .updating import atomic_json
@@ -25,7 +26,7 @@ class ProjectIO(QtCore.QThread):
         if self.isInterruptionRequested():raise InterruptedError('Cancelled / 已取消')
 
 def read_project(path,worker):
-    worker.progress.emit('Reading project / 正在读取项目');project=json.loads(Path(path).read_text(encoding='utf-8'));worker.check()
+    worker.progress.emit('Reading project / 正在读取项目');project=read_project_json(path);worker.check()
     if project.get('format')!='fiberstudio-project' or project.get('version')!=1:raise ValueError('Unsupported project / 项目格式不受支持')
     sources=[]
     for entry in project.get('sources',[]):

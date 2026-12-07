@@ -26,3 +26,21 @@ def test_handoff_preserves_independent_animal_session_condition(view,tmp_path,mo
     result=analyze(restored,Settings(mode=mode,input_kind='dff',time_unit='s',window_start=-2,window_end=4,step=.2))
     _,metadata=aligned_records(result)
     assert {(m['animal'],m['session'],m['condition']) for m in metadata}==set(selected)
+
+
+@pytest.mark.parametrize('mode',['trials','files'])
+def test_handoff_ignores_event_csv_but_preserves_manual_event(view,mode):
+    from fiberstudio.event_editor import event_edit_context,update_events
+    from fiberstudio.core import get_arrays,detect_events
+    window,pre,_,errors=view
+    _,events,excluded=event_edit_context(pre)
+    events.append(dict(time=7.12345,end_time=7.54321,duration_s=.41976,code=77,label='Manual event',created=True,event_id='manual'))
+    update_events(pre,events,excluded)
+    pre.export_options.handoff(mode)
+    assert not errors and len(window.sources)==1
+    source=window.sources[0];assert source.path.endswith('_pretreat.csv')
+    companions=list(__import__('pathlib').Path(source.path).parent.glob('*_events.csv'));assert companions
+    window.import_paths(companions,interactive=False)
+    assert len(window.sources)==1 and not errors
+    time,values=get_arrays(source);restored=detect_events(time,values)
+    assert any(e['code']==77 and e['time']==7.12345 and e['label']=='Manual event' for e in restored)

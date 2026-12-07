@@ -18,11 +18,18 @@ def defer_results():
     finally:_deferred.reset(token)
 
 def resolve_results(value,check=None):
-    if check:check()
-    if isinstance(value,Deferred):return analysis_pack(value.value) if value.analysis else pack(value.value,upgrade=True)
-    if isinstance(value,dict):return {k:resolve_results(v,check) for k,v in value.items()}
-    if isinstance(value,list):return [resolve_results(v,check) for v in value]
-    return value
+    memo={}
+    def resolve(item):
+        if check:check()
+        if isinstance(item,Deferred):
+            key=(id(item.value),item.analysis)
+            if key not in memo:memo[key]=analysis_pack(item.value) if item.analysis else pack(item.value,upgrade=True)
+            return memo[key]
+        if isinstance(item,dict):return {k:resolve(v) for k,v in item.items()}
+        if isinstance(item,list):return [resolve(v) for v in item]
+        return item
+    return resolve(value)
+
 
 def _default(value):
     if value is pd.NA:return None
@@ -71,9 +78,9 @@ def unpack(value,frame=False):
     if frame and payload.startswith(b'PK'):
         with np.load(io.BytesIO(payload),allow_pickle=False) as archive:
             header=json.loads(archive['header'].tobytes().decode())
-            def decode(key,codec):return json.loads(archive[key].tobytes().decode()) if codec=='json' else archive[key].copy()
+            def decode(key,codec):return json.loads(archive[key].tobytes().decode()) if codec=='json' else archive[key]
             index=header['index'];index=pd.RangeIndex(*index[1:]) if index[0]=='range' else decode('index',index[0])
-            result=pd.DataFrame({column:decode('c'+str(i),codec) for i,(column,codec) in enumerate(zip(header['columns'],header['codecs']))},index=index)
+            result=pd.DataFrame({column:decode('c'+str(i),codec) for i,(column,codec) in enumerate(zip(header['columns'],header['codecs']))},index=index,copy=False)
             result.attrs=header.get('attrs',{})
     else:
         text=zlib.decompress(payload).decode();value=json.loads(text)

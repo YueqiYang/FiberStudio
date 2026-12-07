@@ -28,7 +28,13 @@ def test_sidebar_forms_reflow_and_tabs_stay_frozen(view,app,lang):
     window.mode.setCurrentIndex(window.mode.findData('pretreat'));pre.splitter.setSizes([320,900])
     for index in range(pre.side_tabs.count()):
         pre.side_tabs.setCurrentIndex(index);settle(app);area=pre.side_tabs.widget(index)
-        assert area.horizontalScrollBar().maximum()==0,(lang,index,area.widget().width(),area.viewport().width())
+        areas=pre.channel_scrolls if area is pre.channel_page else [area] if isinstance(area,W.QScrollArea) else area.findChildren(W.QScrollArea)
+        for scroll_index,area in enumerate(areas):
+            if pre.side_tabs.widget(index) is pre.channel_page:pre.channel_tabs.setCurrentIndex(scroll_index);settle(app)
+            assert area.horizontalScrollBar().maximum()==0,(lang,index,area.widget().width(),area.viewport().width())
+        if index==1:
+            for button in (pre.add_event_button,pre.delete_event_button,pre.copy_event_button):
+                assert button.height()>=button.heightForWidth(button.width())
         capture(window,f'{lang}-pretreat-sidebar-{index}')
     assert not errors,errors
 

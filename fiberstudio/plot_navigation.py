@@ -34,6 +34,8 @@ class PlotNavigation:
             from .figure_editor import install_band_editor
             install_band_editor(toolbar)
         self.canvas=canvas;self.toolbar=toolbar;self.axes=[];self.key=None;self.edited=set();self.callbacks=[];self.pan=None;self.y_keys=[]
+        from .plot_popup import install_plot_popup
+        install_plot_popup(canvas,toolbar)
         self.connections=[canvas.mpl_connect(name,callback) for name,callback in (
             ('scroll_event',self.scroll),('button_press_event',self.press),
             ('motion_notify_event',self.motion),('button_release_event',self.release))]

@@ -42,6 +42,7 @@ def apply_time_display(axes,unit,data_factor=1.,force=False):
 
 class TimeAxisControl:
     def __init__(self,canvas,get_unit,set_unit,language):
+        canvas.time_axis_control=self
         self.canvas=canvas;self.get_unit=get_unit;self.set_unit=set_unit;self.language=language
         canvas.mpl_connect('button_press_event',self.press)
     def press(self,event):

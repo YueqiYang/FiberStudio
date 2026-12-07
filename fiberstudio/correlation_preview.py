@@ -53,8 +53,10 @@ class CorrelationOverview(W.QWidget):
             setattr(self,key+'_figure',figure);setattr(self,key+'_canvas',canvas)
             setattr(self,key+'_navigation',PlotNavigation(canvas,toolbar,auto_bind=True))
             if key=='matrix':
+                canvas._fiber_popup_heat_controls=lambda:(self.palette,self.auto_color,self.color_min,self.color_max)
                 from .figure_export import install_heatmap_export
                 self.matrix_export_menu=install_heatmap_export(self.matrix_toolbar,box,figure,lambda:{'correlation':self.matrix_frame.rename_axis('Channel')},panel.tx,'correlation_heatmap')
+            else:canvas._fiber_popup_normalize=self.normalize
     def matrix_hover(self,event):
         if event.inaxes is None or not getattr(event.inaxes,'_fiber_corr_labels',None) or event.xdata is None or event.ydata is None:
             W.QToolTip.hideText();return
@@ -162,7 +164,7 @@ class CorrelationOverview(W.QWidget):
             t=table['Time(s)'].to_numpy(float);keep=(t>=a)&(t<=b)
             for i,name in enumerate(selected):
                 if name not in table:continue
-                x=t[keep];y=table[name].to_numpy(float)[keep];finite=np.isfinite(y)
+                x=t[keep];y=table[name].to_numpy(float)[keep];raw_y=y.copy();finite=np.isfinite(y)
                 if finite.any():extents.append((float(x[finite][0]),float(x[finite][-1])))
                 if self.normalize.isChecked() and finite.any():
                     divisor=float(np.max(np.abs(y[finite])))
@@ -173,6 +175,7 @@ class CorrelationOverview(W.QWidget):
                 if len(records)>1:label=Path(record['config'].path).stem+' · '+label
                 key=record['config'].path+'\n'+name
                 line=ax.plot(x,y,color=self.overlay_colors[key],ls='-',lw=.9,alpha=.8,label=label)[0];line._fiber_curve_key=key
+                line._fiber_raw_trace=reduce_trace(t[keep],raw_y)
         if extents and max(v[1] for v in extents)>min(v[0] for v in extents):ax.set_xlim(min(v[0] for v in extents),max(v[1] for v in extents))
         elif b>a:ax.set_xlim(a,b)
         ax.set_title(p.tx('所选区间 · 通道叠加','Selected window · channel overlay'),fontsize=10)

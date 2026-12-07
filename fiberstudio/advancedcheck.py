@@ -70,6 +70,7 @@ def run_advanced_check(window,pre,destination,settle,await_work):
     # Offset and baseline can also be selected by their shaded interiors.
     for region_key in ('baseline','offset'):
         pre.channel_tabs.setCurrentIndex(0);pre.ctrl_level_target.setCurrentIndex(pre.ctrl_level_target.findData(region_key))
+        settle()  # Preview redraws are coalesced until the next GUI turn.
         pre.interval_editor.deselect()
         region=next(r for r in pre.interval_editor.regions if r['key']==region_key)
         QTest.mouseClick(canvas,QtCore.Qt.LeftButton,pos=point((region['start']+region['end'])/2,.3));settle()
