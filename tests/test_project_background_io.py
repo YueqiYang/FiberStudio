@@ -31,7 +31,7 @@ def test_async_save_open_and_clean_close(view,app,tmp_path,monkeypatch):
     wait_io(window,app);assert target.is_file() and threads[0]!=threading.get_ident()
     assert window.confirm_close_project()
     state=json.loads(target.read_text(encoding='utf-8'));state['test_padding']=' '*4500000;target.write_text(json.dumps(state),encoding='utf-8')
-    before=pre.record()['result'].copy();start=time.monotonic();window.load_project(str(target));assert time.monotonic()-start<.5
+    before=pre.record()['result'].copy();start=time.monotonic();window.load_project(str(target),_reuse_window=True);assert time.monotonic()-start<.5
     wait_io(window,app);pd.testing.assert_frame_equal(before,pre.record()['result'],check_dtype=False,atol=1e-13)
     assert window.file_menu_button.isEnabled() and not errors
 

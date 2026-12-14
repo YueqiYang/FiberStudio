@@ -26,8 +26,8 @@ def apply_axis(source,target):
         axis.label.set_fontproperties(original.label.get_fontproperties().copy());axis.label.set_color(original.label.get_color())
     target.set_title(source.get_title());target.title.set_fontproperties(source.title.get_fontproperties().copy());target.title.set_color(source.title.get_color());target.set_facecolor(source.get_facecolor())
     for group in ('lines','collections','images','patches','texts'):
-        left=[item for item in getattr(source,group) if not str(item.get_gid()).startswith('cursor-')]
-        right=[item for item in getattr(target,group) if not str(item.get_gid()).startswith('cursor-')]
+        left=[item for item in getattr(source,group) if not str(item.get_gid()).startswith(('cursor-','processing-interval'))]
+        right=[item for item in getattr(target,group) if not str(item.get_gid()).startswith(('cursor-','processing-interval'))]
         for artist,original in zip(left,right):
             copy_style(artist,original)
             if hasattr(artist,'get_text'):original.set_text(artist.get_text());original.set_fontproperties(artist.get_fontproperties().copy())
@@ -67,6 +67,8 @@ class AxisWindow(W.QDialog):
         keep=[self.axis]+([colorbar.ax] if colorbar else [])
         for other in list(self.figure.axes):
             other.callbacks=CallbackRegistry(signals=['xlim_changed','ylim_changed','zlim_changed'])
+            for artist in other._children:
+                if artist._remove_method is not None:artist._remove_method=other._children.remove
             for direction in ('x','y'):other._shared_axes[direction].remove(other)
             if other not in keep:self.figure.delaxes(other)
         self.figure.set_layout_engine(None);self.axis.set_visible(True);self.axis.set_position([.14,.16,.68 if colorbar else .81,.72]);self.axis.set_in_layout(False)
@@ -156,7 +158,10 @@ class AxisWindow(W.QDialog):
         self.placeholder._fiber_popup_window=self
         self.placeholder.set_in_layout(False);self.placeholder.set_axis_off();self.placeholder.text(.5,.5,controller.tx('该图已弹窗','This plot is open in a separate window'),ha='center',va='center',wrap=True)
         axis._fiber_popped_out=True;axis.set_visible(False);controller.canvas.draw_idle()
-        self.canvas.draw();self.bind_full_traces();self.show()
+        self.canvas.draw();self.bind_full_traces()
+        from .popup_intervals import install_popup_intervals
+        install_popup_intervals(self)
+        self.show()
     def bind_full_traces(self):
         from .plots import reduce_trace
         for line in self.axis.lines:
@@ -265,7 +270,9 @@ class PlotPopup(QtCore.QObject):
         super().__init__(canvas);self.canvas=canvas;self.toolbar=toolbar;self.windows={};self.selected=None;self.press_position=None;self.return_window=None;canvas.installEventFilter(self)
         canvas.mpl_connect('draw_event',self.refresh_sources)
     def refresh_sources(self,*_):
-        for dialog in list(self.windows.values()):dialog.refresh_source()
+        for dialog in list(self.windows.values()):
+            dialog.refresh_source()
+            if hasattr(dialog,'interval_workspace'):dialog.interval_workspace.refresh()
     def tx(self,zh,en):
         cursors=getattr(self.canvas,'cursors',None)
         if cursors is not None:return zh if cursors.language()=='zh' else en
@@ -282,7 +289,24 @@ class PlotPopup(QtCore.QObject):
         if axis is not None and hasattr(axis,'_colorbar'):axis=axis._colorbar.mappable.axes
         return SimpleNamespace(x=x,y=y,inaxes=axis,canvas=self.canvas)
     def eventFilter(self,watched,event):
+        if event.type() in (QtCore.QEvent.ToolTip,QtCore.QEvent.MouseMove):
+            from .event_display import hit_event,description
+            hit=hit_event(self.pointer(event.pos()))
+            if hit:
+                W.QToolTip.showText(self.canvas.mapToGlobal(event.pos()),description(hit[0][hit[1]]),self.canvas)
+                self.event_hover=True
+                if event.type()==QtCore.QEvent.ToolTip:return True
+            elif getattr(self,'event_hover',False):
+                W.QToolTip.hideText()
+                self.event_hover=False
         if event.type()==QtCore.QEvent.MouseButtonPress and event.button()==QtCore.Qt.RightButton:
+            from .event_display import hit_event
+            self.event_hit=hit_event(self.pointer(event.pos()))
+            if self.event_hit:
+                self.selected=self.pointer(event.pos()).inaxes
+                self.press_position=event.pos()
+                self.cursor_menu=False
+                return True
             self.press_position=event.pos();pointer=self.pointer(event.pos());self.selected=pointer.inaxes
             cursors=getattr(self.canvas,'cursors',None);self.cursor_menu=cursors is not None and cursors.hit_cursor(pointer) is not None
         if event.type()==QtCore.QEvent.MouseButtonRelease and event.button()==QtCore.Qt.RightButton:
@@ -297,7 +321,13 @@ class PlotPopup(QtCore.QObject):
         if existing is not None:return menu.addAction(self.tx('恢复原位置','Restore to original view'),existing.close)
         action=menu.addAction(self.tx('弹窗打开','Open in pop-out window'),lambda:self.open(self.selected));action.setEnabled(self.selected is not None);return action
     def show_menu(self,point):
-        menu=W.QMenu(self.canvas);self.add_action(menu);menu.exec_(point)
+        menu=W.QMenu(self.canvas)
+        hit=getattr(self,'event_hit',None)
+        if hit:
+            from .event_display import details
+            menu.addAction(self.tx('查看事件详细信息…','Event details…'),lambda:details(self.canvas,hit,self.tx))
+        self.add_action(menu)
+        menu.exec_(point)
     def open(self,axis=None):
         axis=axis or self.selected
         if axis is None:return None

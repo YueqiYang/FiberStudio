@@ -1,3 +1,15 @@
+# 0.6.22 · 2026-12-14
+- FULL. Shared plotting, adaptive file and table layout, event interactions and signal analysis. All four frozen checks included. No DPI sweep requested.
+- 40 regression tests passed in 172.84 s, 15 correlation tests in 59.03 s. Repeated two language cases after changing the English title (14.12 s). Constrained layout warnings treated as errors. Reviewed narrow and English region screenshots.
+- First workflow check expected a fixed column width. Updated to display the events page and check every column against the header and cell content, retaining manual resize checks. Rebuilt and reran all checks.
+- Final EXE self 52.8 s, workflow 50.3 s, update 11.2 s, pretreatment 160.0 s. All returned zero. See work/frozen-v0622-verified/results.json.
+
+# 0.6.21 · 2026-12-13
+- FULL. New signal algorithms, video dependency, event handling and batch workflows. No required checks omitted. No DPI sweep requested.
+- Regression suite 72 passed (215.47 s, two constrained-layout warnings in existing aligned analysis). Targeted 13 passed (41.14 s, overlapping cases), final trace suite 6 passed (14.19 s). Chinese and English narrow screenshots reviewed.
+- Synthetic constant-rate MJPEG video, original and added events, frame seeking, link removal, table fixtures, QC PDF and baseline SD thresholds tested. Real vendor exports and variable-rate videos not validated.
+- Frozen self 49.9 s including OpenCV 4.12 decoder, workflow 46.2 s, update 11.3 s, pretreatment 101.8 s. All returned zero. See work/frozen-v0621-final/results.json.
+
 # Fiber Studio 0.6.17 发布验证 · 2026-12-07
 
 - 16 项导入、身份信息、事件编辑与手动事件传递检查通过。新增针对单文件／多文件转入、事件附表过滤和普通 events 文件名保留的覆盖；额外 2 项确认直接导入附表不会新增信号文件。

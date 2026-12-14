@@ -100,10 +100,11 @@ def kinetics_separate(table,columns,analysis_windows,cancelled=None,**options):
     return combined,pd.concat(fits,ignore_index=True) if fits else pd.DataFrame(columns=['signal','window','time_s','observed','fitted'])
 
 
-def kinetics(table,columns,windows,direction='rise',level_method='endpoints',edge_percent=1.,low=None,high=None,from_percent=10.,to_percent=90.,bins=256,latency=True,z_threshold=2.,fit_tau=True,model='saturating',cancelled=None,measure_transition=True,channel_windows=None,fixed_parameters=None):
+def kinetics(table,columns,windows,direction='rise',level_method='endpoints',edge_percent=1.,low=None,high=None,from_percent=10.,to_percent=90.,bins=256,latency=True,z_threshold=2.,fit_tau=True,model='saturating',cancelled=None,measure_transition=True,channel_windows=None,fixed_parameters=None,threshold=None,endpoint_level=None,latency_baseline=None):
+    threshold=z_threshold if threshold is None else threshold
     t=table['Time(s)'].to_numpy(float)
     if len(t)<2 or not np.isfinite(t).all() or np.any(np.diff(t)<=0):raise ValueError('Increasing finite time required / 时间须有效且递增')
-    if direction not in ('rise','fall') or not (0<=from_percent<=100 and 0<=to_percent<=100 and from_percent!=to_percent) or not 0<edge_percent<=50 or not np.isfinite(z_threshold) or not 2<=bins<=4096:raise ValueError('Invalid kinetic settings / 动力学参数无效')
+    if direction not in ('rise','fall') or not (0<=from_percent<=100 and 0<=to_percent<=100 and from_percent!=to_percent) or not 0<edge_percent<=50 or not np.isfinite(threshold) or not 2<=bins<=4096:raise ValueError('Invalid kinetic settings / 动力学参数无效')
     from_percent,to_percent=sorted((from_percent,to_percent))
     rows=[];fits=[];default_direction=direction
     schedule=[(window,[column]) for column in columns for window in channel_windows.get(column,windows)] if channel_windows is not None else [(window,columns) for window in windows]
@@ -121,13 +122,24 @@ def kinetics(table,columns,windows,direction='rise',level_method='endpoints',edg
             y=table.loc[mask,column].to_numpy(float)
             if measure_transition:
                 try:
-                    lo,hi=state_levels(y,level_method,edge_percent,low,high,bins);height=hi-lo
+                    lo,hi=state_levels(y,level_method,edge_percent,low,high,bins)
+                    if endpoint_level is not None:
+                        if not np.isfinite(endpoint_level):raise ValueError('Endpoint reference must be finite / 终点参考水平须为有限数值')
+                        if direction=='fall':lo=float(endpoint_level)
+                        else:hi=float(endpoint_level)
+                    if hi<=lo:raise ValueError('High level must exceed low level / 高水平须大于低水平')
+                    height=hi-lo
                     first=lo+height*(from_percent if direction=='rise' else to_percent)/100
                     last=lo+height*(to_percent if direction=='rise' else from_percent)/100
-                    t1=crossing(time,y,first,direction);t2=crossing(time,y,last,direction,after=t1) if np.isfinite(t1) else np.nan
-                    t50=crossing(time,y,lo+height*.5,direction)
+                    peak_index=int(np.nanargmax(y))
+                    origin=float(time[peak_index]) if direction=='fall' else a
+                    after=origin if direction=='fall' else None
+                    t1=crossing(time,y,first,direction,after=after)
+                    if direction=='fall' and to_percent==100 and np.isclose(y[peak_index],first,rtol=1e-12,atol=1e-14):t1=origin
+                    t2=crossing(time,y,last,direction,after=t1) if np.isfinite(t1) else np.nan
+                    t50=crossing(time,y,lo+height*.5,direction,after=after)
                     duration=t2-t1 if np.isfinite([t1,t2]).all() and t2>t1 else np.nan
-                    row.update(t50_left_censored=bool(np.isfinite(t50) and t50==time[0]),low_level=lo,high_level=hi,step_height=height,first_reference=first,last_reference=last,first_crossing_s=t1,last_crossing_s=t2,t50_time_s=t50,t50_s=t50-a,from_percent=from_percent,to_percent=to_percent,velocity=(last-first)/duration if duration>0 else np.nan)
+                    row.update(t50_left_censored=bool(np.isfinite(t50) and t50==origin),t50_origin_s=origin,peak_time_s=float(time[peak_index]),endpoint_level=endpoint_level,low_level=lo,high_level=hi,step_height=height,first_reference=first,last_reference=last,first_crossing_s=t1,last_crossing_s=t2,t50_time_s=t50,t50_s=t50-origin,from_percent=from_percent,to_percent=to_percent,velocity=(last-first)/duration if duration>0 else np.nan)
                     row['rise_time_s' if direction=='rise' else 'fall_time_s']=duration
                     good=np.isfinite(y[:-1])&np.isfinite(y[1:])&(np.diff(time)<=5*np.median(np.diff(time)))&(time[:-1]>=t1)&(time[1:]<=t2)
                     slopes=np.diff(y)[good]/np.diff(time)[good]
@@ -135,12 +147,24 @@ def kinetics(table,columns,windows,direction='rise',level_method='endpoints',edg
                     if not np.isfinite(duration):row['note']='Reference levels not crossed / 未完整跨越参考水平'
                 except ValueError as e:row['note']=str(e)
             if latency:
-                zcolumn=column if column.endswith(' | zscore') else column.rsplit(' | ',1)[0]+' | zscore'
-                if zcolumn in table:
-                    hit=crossing(time,table.loc[mask,zcolumn].to_numpy(float),z_threshold,direction)
-                    row.update(latency_time_s=hit,latency_s=hit-a,z_threshold=z_threshold,latency_left_censored=bool(np.isfinite(hit) and hit==time[0]))
-                    if not np.isfinite(hit):row['note']+='; Z threshold not crossed / 未达到Z阈值'
-                else:row['note']+='; Z-score not computed / 未计算Z-score'
+                target=threshold
+                if latency_baseline is not None:
+                    start,end,lower,upper=latency_baseline
+                    if not np.isfinite(latency_baseline).all() or start>=end or min(lower,upper)<0:
+                        raise ValueError('Invalid latency baseline / Latency基线设置无效')
+                    values=table.loc[(t>=start)&(t<=end),column].to_numpy(float)
+                    values=values[np.isfinite(values)]
+                    row.update(baseline_start_s=start,baseline_end_s=end,baseline_n=len(values),sd_lower=lower,sd_upper=upper)
+                    if len(values)<2 or values.std(ddof=1)==0:
+                        target=np.nan
+                        row['note']+='; Invalid baseline SD / 基线点不足或SD为零'
+                    else:
+                        mean,sd=values.mean(),values.std(ddof=1)
+                        row.update(baseline_mean=mean,baseline_sd=sd,threshold_low=mean-lower*sd,threshold_high=mean+upper*sd)
+                        target=row['threshold_high' if direction=='rise' else 'threshold_low']
+                hit=crossing(time,y,target,direction) if np.isfinite(target) else np.nan
+                row.update(latency_time_s=hit,latency_s=hit-a,threshold=target,threshold_signal=column,latency_left_censored=bool(np.isfinite(hit) and hit==time[0]))
+                if not np.isfinite(hit):row['note']+='; Threshold not crossed / 未达到阈值'
             if fit_tau:
                 try:
                     info,fitted=exponential_fit(time,y,direction,model,fixed_parameters);row.update(info)

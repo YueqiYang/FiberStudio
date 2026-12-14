@@ -25,7 +25,8 @@ def aligned_records(result,grand_mean=False):
             if base.endswith(suffix):base=base[:-len(suffix)];break
         column=base+(' | zscore' if channel.metric=='z' else ' | dR_R0' if 'dR_R0' in channel.name else ' | dF_F0')
         if grand_mean:
-            units.setdefault(('grand',),dict(metadata=dict(animal='Grand mean (descriptive only)',file='grand',event_number=1,event_code=1,event_label='Mean',onset_s=0),columns={}))['columns'][column]=channel.mean
+            source=channel.metadata[0]['file'] if result.settings.trial_batch and channel.metadata else 'grand'
+            units.setdefault(('grand',source),dict(metadata=dict(animal='Grand mean (descriptive only)',file=source,event_number=1,event_code=1,event_label='Mean',onset_s=0),columns={}))['columns'][column]=channel.mean
         else:
             for row,metadata in zip(channel.matrix,channel.metadata):
                 key=(metadata['file'],metadata.get('sheet'),metadata['animal'],metadata['event_number'],metadata['onset_s'])
@@ -76,6 +77,21 @@ class AlignedWorkspace(W.QWidget):
     def config(self):return self.record()['config'] if self.record() else None
     def ensure_current(self):
         if self.result is None or self.host.result is not self.result:raise ValueError("Alignment is stale; run alignment first / 对齐结果已失效，请先运行对齐")
+
+    def choose_analysis_scope(self):
+        checked=[i for i in range(len(self.records)) if self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked]
+        if self.result is None or self.result.settings.mode!='trials' or not self.result.settings.trial_batch:return checked
+        source=self.host.current_source()
+        box=W.QMessageBox(self);box.setWindowTitle(self.tx('计算范围','Calculation scope'))
+        box.setText(self.tx('选择计算当前文件或勾选文件。','Calculate the current file or checked files.'))
+        if source:box.setInformativeText(self.tx('当前文件：','Current file: ')+source.path)
+        current=box.addButton(self.tx('当前文件','Current file'),W.QMessageBox.ActionRole);current.setEnabled(source is not None)
+        selected=box.addButton(self.tx('勾选文件','Checked files'),W.QMessageBox.ActionRole)
+        cancel=box.addButton(self.tx('取消','Cancel'),W.QMessageBox.RejectRole);box.setDefaultButton(cancel);box.exec_()
+        if box.clickedButton() is current:paths={source.path}
+        elif box.clickedButton() is selected:paths={s.path for s in self.host.sources if s.included}
+        else:return None
+        return [i for i in checked if self.records[i]['aligned_identity']['file'] in paths]
     def annotate_frame(self,frame):
         if frame.empty or 'file' not in frame:return frame
         frame=frame.copy();identities={Path(r['config'].path).stem:r['aligned_identity'] for r in self.records}
@@ -97,6 +113,7 @@ class AlignedWorkspace(W.QWidget):
         if self.busy():
             self.loading=True;self.individual.setChecked(self._selection_state[0]);self.mean.setChecked(self._selection_state[1]);self.loading=False;return
         self._selection_state=(self.individual.isChecked(),self.mean.isChecked())
+        self.statistics._last_analysis_scope=None
         old_meta={m['file']:m for m in self.research.metadata()};self.records=[];meta=[]
         for enabled,mean in [(self.individual.isChecked(),False),(self.mean.isChecked(),True)]:
             if enabled:
@@ -131,7 +148,7 @@ class AlignedWorkspace(W.QWidget):
         for button in self.selection_buttons.values():button.setChecked(False)
         self.host.tabs.setCurrentWidget(self);self.research.tabs.setCurrentIndex(0)
     def snapshot(self):
-        return dict(selection_expanded=self.selection_panel.toggle.isChecked(),checked=[Path(r['config'].path).stem for i,r in enumerate(self.records) if self.files.item(i).checkState()==QtCore.Qt.Checked],individual=self.individual.isChecked(),mean=self.mean.isChecked(),research=self.research.snapshot(),statistics_options=self.statistics.snapshot(),statistics=[json.loads(r['statistics'].to_json(orient='records')) if r.get('statistics') is not None else None for r in self.records])
+        return dict(selection_expanded=self.selection_panel.toggle.isChecked(),checked=[Path(r['config'].path).stem for i,r in enumerate(self.records) if (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked)],individual=self.individual.isChecked(),mean=self.mean.isChecked(),research=self.research.snapshot(),statistics_options=self.statistics.snapshot(),statistics=[json.loads(r['statistics'].to_json(orient='records')) if r.get('statistics') is not None else None for r in self.records])
     def restore(self,state):
         self.selection_panel.set_expanded(state.get('selection_expanded',True))
         self.pending_state=state;self.loading=True;self.individual.setChecked(state.get('individual',not state.get('grand_mean',False)));self.mean.setChecked(state.get('mean',state.get('grand_mean',False)));self.loading=False

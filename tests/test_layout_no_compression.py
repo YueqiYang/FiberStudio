@@ -9,9 +9,13 @@ def test_file_actions_and_result_rows_never_compress(view,app,lang,font):
     window,pre,_,errors=view;window.language.setCurrentIndex(window.language.findData(lang));window.apply_fonts(font,10)
     window.set_project_mode('trials');window.file_panel.set_expanded(True);window.main_splitter.setSizes([270,950]);settle(app)
     strip=window.file_action_strip;strip.sync_height();settle(app)
-    for button in strip.findChildren(W.QPushButton):
-        assert strip.rect().contains(QtCore.QRect(button.mapTo(strip,QtCore.QPoint()),button.size()))
-        assert button.height()>=button.heightForWidth(button.width())
+    for batch in (False,True):
+        window.trial_batch.setChecked(batch);settle(app)
+        assert window.analysis_select_all.isHidden()!=batch
+        for button in strip.findChildren(W.QPushButton):
+            if button is window.analysis_select_all and not batch:continue
+            assert strip.rect().contains(QtCore.QRect(button.mapTo(strip,QtCore.QPoint()),button.size()))
+            assert button.height()>=button.heightForWidth(button.width())
     window.analysis_done(aligned_result(pre));settle(app)
     assert window.result_choices_widget.parentWidget() is window.view_controls
     assert window.result_settings_widget.y()>=window.result_choices_widget.geometry().bottom()

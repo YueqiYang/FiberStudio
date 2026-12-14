@@ -20,6 +20,7 @@ from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 import numpy as np
 import pandas as pd
+from .adaptive import AutoTable, FileHeight
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
 from .core import (Source, Settings, analyze, detect_events, export_analysis, get_arrays,
@@ -294,6 +295,7 @@ class Window(W.QMainWindow):
         if not hasattr(self,"pretreat_workspace"):return None
         if self.mode.currentData()=="pretreat":
             pre=self.pretreat_workspace
+            if hasattr(pre,'bench') and pre.tabs.currentWidget() in pre.bench.pages:return pre.tabs.currentWidget().chart.cursors
             if pre.tabs.currentWidget() is pre.multi_preview:return pre.multi_preview.canvas.cursors
             if pre.tabs.currentWidget() is pre.preview:return pre.canvas.cursors
             if pre.tabs.currentWidget() is pre.research:
@@ -304,6 +306,7 @@ class Window(W.QMainWindow):
                 return previous if previous in (pre.canvas.cursors,pre.multi_preview.canvas.cursors,pre.research.kinetic.canvas.cursors) else pre.canvas.cursors
             return None
         page=self.tabs.currentWidget()
+        if hasattr(self,'bench') and page in self.bench.pages:return page.chart.cursors
         if hasattr(self,"aligned_workspace") and page is self.aligned_workspace:
             if self.aligned_workspace.research.tabs.currentIndex()==3:return self.aligned_workspace.research.active_plot_shortcuts()
             return self.aligned_workspace.research.kinetic.canvas.cursors if self.aligned_workspace.research.tabs.currentIndex()==2 else self.mean_canvas.cursors
@@ -508,6 +511,8 @@ class Window(W.QMainWindow):
         row.addWidget(self.button("remove", self.remove_file))
         self.file_action_strip = file_actions
         bl.addWidget(self.file_action_strip)
+        self.trial_batch=WrappingCheckBox();self.trial_batch.toggled.connect(self.trial_batch_changed)
+        self.analysis_select_all=WrappingPushButton();self.analysis_select_all.clicked.connect(self.select_all_analysis_files);row.addWidget(self.analysis_select_all)
         self.file_list = W.QListWidget()
         from .file_menu import install_file_menu
         install_file_menu(self.file_list,lambda i:self.sources[i].path,self.remove_file_at,lambda:self.lang,self.message,self.project_busy)
@@ -517,9 +522,10 @@ class Window(W.QMainWindow):
         bl.addWidget(self.file_list)
         from .display import CollapsiblePanel
         file_content=W.QWidget();file_layout=W.QVBoxLayout(file_content);file_layout.setContentsMargins(0,0,0,0)
-        file_layout.addWidget(self.mode_header);file_layout.addWidget(box,1)
+        file_layout.addWidget(self.mode_header);file_layout.addWidget(self.trial_batch);file_layout.addWidget(box,1)
         self.file_panel=CollapsiblePanel(file_content,"Experiment / files",scrollable=True)
         sidebar.addWidget(self.file_panel)
+        self.file_height=FileHeight(self.file_panel,self.file_list)
 
         self.side_tabs = ResponsiveTabWidget()
         self.parameter_scroll = self.side_tabs
@@ -632,7 +638,7 @@ class Window(W.QMainWindow):
         self.tabs = W.QTabWidget()
         self.tabs.setMinimumSize(220, 210)
         self.tabs.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
-        self.data_table = W.QTableWidget()
+        self.data_table = AutoTable()
         self.data_table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
         self.data_table.setAlternatingRowColors(True)
         self.pages["table_tab"] = self.data_table
@@ -663,10 +669,10 @@ class Window(W.QMainWindow):
         self.individual = W.QCheckBox()
         self.bindings.append((self.individual, "individual"))
         self.individual.setChecked(True)
-        self.individual.toggled.connect(self.draw_results)
+        self.individual.toggled.connect(self.mean_visibility_changed)
         vc.addWidget(self.individual)
-        self.show_mean=W.QCheckBox();self.bindings.append((self.show_mean,'show_mean'));self.show_mean.setChecked(True);self.show_mean.toggled.connect(self.draw_results);vc.addWidget(self.show_mean)
-        self.show_sem=W.QCheckBox();self.bindings.append((self.show_sem,'show_sem'));self.show_sem.setChecked(True);self.show_sem.toggled.connect(self.draw_results);vc.addWidget(self.show_sem)
+        self.show_mean=W.QCheckBox();self.bindings.append((self.show_mean,'show_mean'));self.show_mean.setChecked(True);self.show_mean.toggled.connect(self.mean_visibility_changed);vc.addWidget(self.show_mean)
+        self.show_sem=W.QCheckBox();self.bindings.append((self.show_sem,'show_sem'));self.show_sem.setChecked(True);self.show_sem.toggled.connect(self.mean_visibility_changed);vc.addWidget(self.show_sem)
         self.display_unit=self.plot_time_controls['mean_tab'].combo
         self.display_unit.currentIndexChanged.connect(self.draw_all)
         self.display_unit.currentTextChanged.connect(self.raw_display_unit.setCurrentText)
@@ -761,17 +767,13 @@ class Window(W.QMainWindow):
         er.addWidget(self.button("apply_markers", self.apply_marker_text))
         er.addStretch(1)
         el.addLayout(er)
-        self.event_table = W.QTableWidget(0, 5)
+        self.event_table = AutoTable(0, 5)
         self.event_table.setMinimumHeight(45)
         self.event_table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
         self.event_table.setSelectionBehavior(W.QAbstractItemView.SelectRows)
         self.event_table.setSelectionMode(W.QAbstractItemView.SingleSelection)
         self.event_table.itemChanged.connect(self.event_checked)
         self.event_table.cellClicked.connect(self.locate_event)
-        self.event_table.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
-        for col, width in ((0, 46), (1, 76), (2, 76), (4, 110)):
-            self.event_table.horizontalHeader().setSectionResizeMode(col, W.QHeaderView.Fixed)
-            self.event_table.setColumnWidth(col, width)
         el.addWidget(self.event_table)
         self.events_box.setMinimumHeight(95)
         self.content_splitter.addWidget(self.events_box)
@@ -791,6 +793,9 @@ class Window(W.QMainWindow):
         self.pretreat_workspace.hide()
         from .aligned_analysis import AlignedWorkspace
         self.aligned_workspace=AlignedWorkspace(self);self.pages["aligned_analysis_tab"]=self.aligned_workspace;self.tabs.insertTab(self.tabs.indexOf(self.log),self.aligned_workspace,"")
+        from .trace_ui import Bench
+        self.bench=Bench(self,False)
+        self.pretreat_workspace.bench=Bench(self.pretreat_workspace,True)
         self.apply_fonts()
         for widget in (self.bstart, self.bend):
             widget.valueChanged.connect(lambda *_: self.draw_raw())
@@ -1228,6 +1233,11 @@ class Window(W.QMainWindow):
             QtCore.QTimer.singleShot(0, self.refresh_display_geometry)
 
     def retranslate(self):
+        if hasattr(self,'bench'):self.bench.translate()
+        self.trial_batch.setText('批量操作' if self.lang=='zh' else 'Batch operation')
+        self.trial_batch.setToolTip('各勾选文件独立对齐 trials，不合并为跨文件平均。' if self.lang=='zh' else 'Align trials independently for each checked file; do not pool trials across files.')
+        self.analysis_select_all.setText('全选' if self.lang=='zh' else 'Select all')
+        self.analysis_select_all.setToolTip('全部勾选后再点击可全部取消。' if self.lang=='zh' else 'Click again when all files are checked to deselect all.')
         self.recent_menu.setTitle('打开最近项目' if self.lang=='zh' else 'Open recent project')
         self.update_project_title()
         if hasattr(self, "tray_show_action"):
@@ -1311,6 +1321,9 @@ class Window(W.QMainWindow):
         return self.sources[self.current_index] if 0 <= self.current_index < len(self.sources) else None
 
     def mode_changed(self):
+        if hasattr(self,'bench'):
+            self.bench.timer.stop()
+            self.pretreat_workspace.bench.timer.stop()
         self.apply_mapping_button.setVisible(self.mode.currentData()=='files')
         if hasattr(self, "pretreat_workspace"):
             active = self.mode.currentData() == "pretreat"
@@ -1355,6 +1368,9 @@ class Window(W.QMainWindow):
     def update_enabled(self, *_):
         if not hasattr(self, "calc_z"):
             return
+        if hasattr(self,'trial_batch'):
+            self.trial_batch.setVisible(self.mode.currentData()=='trials')
+            self.analysis_select_all.setVisible(self.mode.currentData()=='files' or (self.mode.currentData()=='trials' and self.trial_batch.isChecked()))
         self.input_kind.setEnabled(self.mode.currentData() in ("trials","files"))
         kind = self.input_kind.currentData()
         self.calc_z.setEnabled(kind != "z")
@@ -1370,7 +1386,7 @@ class Window(W.QMainWindow):
             for widget in (self.png, self.svg, self.pdf):
                 widget.setEnabled(self.export_images.isChecked())
         if hasattr(self, "folder_button"):
-            enabled = self.mode.currentData() == "files"
+            enabled = self.mode.currentData() == "files" or (self.mode.currentData()=='trials' and self.trial_batch.isChecked())
             self.folder_button.setEnabled(enabled)
             self.folder_action.setEnabled(enabled)
 
@@ -1380,7 +1396,7 @@ class Window(W.QMainWindow):
                         baseline_start=self.bstart.value(), baseline_end=self.bend.value(),
                         window_start=self.wstart.value(), window_end=self.wend.value(), step=self.step.value(),
                         event_codes=self.codes.text(), calculate_z=self.calc_z.isChecked() and self.input_kind.currentData() != "z",
-                        coverage=self.coverage.currentData())
+                        coverage=self.coverage.currentData(),trial_batch=self.trial_batch.isChecked())
 
     def add_files(self):
         if self.mode.currentData() == "pretreat":
@@ -1461,6 +1477,8 @@ class Window(W.QMainWindow):
                     self.bind_analysis_mode()
                     if not interactive and self._analysis_selection is not None:
                         self.sources[-1].signals = [c for c in self._analysis_selection if c in frame.columns and c not in (time, event)]
+                    from .trace_tools import qc_snapshot,log_quality
+                    log_quality(self.log,self.sources[-1].path,qc_snapshot(frame,self.sources[-1],unit=self.time_unit.currentText()),'analysis')
                 except Exception as exc:
                     errors.append(f"{Path(path).name}: {exc}")
         finally:
@@ -1468,7 +1486,7 @@ class Window(W.QMainWindow):
             W.QApplication.restoreOverrideCursor()
         self.invalidate()
         self.refresh_files(len(self.sources) - 1)
-        if self.sources:self.file_panel.set_expanded(False)
+        if self.sources and not (self.mode.currentData()=='trials' and self.trial_batch.isChecked()):self.file_panel.set_expanded(False)
         self.side_tabs.setCurrentIndex(0)
         self.status.setText(f"{len(self.sources)} files / 文件 · {sum(len(x.frame) for x in self.sources):,} samples / 采样点")
         if errors:
@@ -1517,9 +1535,28 @@ class Window(W.QMainWindow):
             return
         i = self.file_list.row(item)
         self.sources[i].included = item.checkState() == QtCore.Qt.Checked
-        self.invalidate()
+        if not (self.mode.currentData()=='trials' and self.trial_batch.isChecked()):self.invalidate()
+
+    def trial_batch_changed(self):
+        if self.loading:return
+        if self.trial_batch.isChecked() and self.mode.currentData()=='trials':
+            self.file_panel.set_expanded(True)
+            self.file_height.schedule()
+        self.update_enabled();self.invalidate()
+
+    def select_all_analysis_files(self):
+        checked=not all(source.included for source in self.sources)
+        self.file_list.blockSignals(True)
+        try:
+            for i,source in enumerate(self.sources):
+                source.included=checked
+                item=self.file_list.item(i)
+                if item:item.setCheckState(QtCore.Qt.Checked if checked else QtCore.Qt.Unchecked)
+        finally:self.file_list.blockSignals(False)
+        if not (self.mode.currentData()=='trials' and self.trial_batch.isChecked()):self.invalidate()
 
     def populate_mapping(self):
+        if hasattr(self,'bench'):self.bench.defer()
         src = self.current_source()
         self.refresh_mapping_files()
         self.loading = True
@@ -1725,7 +1762,6 @@ class Window(W.QMainWindow):
                     self.event_table.horizontalHeader().setMinimumSectionSize(30)
                     self.event_table.setSelectionBehavior(W.QAbstractItemView.SelectColumns)
                     for i in range(len(self.event_cache)):
-                        self.event_table.setColumnWidth(i, max(53, round(self.ui_font_size * 4.5)))
                         self.event_table.horizontalHeaderItem(i).setToolTip(f"Marker {i+1}")
                 else:
                     self.event_table.setColumnCount(4)
@@ -1734,8 +1770,6 @@ class Window(W.QMainWindow):
                         ["使用", "编号", "编码", "时间 (s)"] if self.lang == "zh" else ["Use", "No.", "Code", "Time (s)"])
                     self.event_table.horizontalHeader().setSectionResizeMode(W.QHeaderView.Interactive)
                     self.event_table.setSelectionBehavior(W.QAbstractItemView.SelectRows)
-                    for col, width in ((0, 40), (1, 44), (2, 44), (3, 100)):
-                        self.event_table.setColumnWidth(col, width)
                 candidates = [event["index"] for event in self.event_cache if codes is None or event["code"] in codes]
                 selected = candidates if src.selected_events is None else [i for i in candidates if i in src.selected_events]
                 if not transposed:
@@ -1931,12 +1965,14 @@ class Window(W.QMainWindow):
                     from .core import preview_color
                     ax.plot(tx/factor,y,lw=.85,label=signal,color=preview_color(src.frame,signal))
                     ax._channel_key=signal
+                ax._event_records=detected
                 for event in detected[:500]:
                     selected=event['index'] in chosen_ids
                     line=ax.axvline(event['time']/factor,color='#c74b50' if selected else '#c0c4c4',alpha=.85 if selected else .35,lw=1. if selected else .7)
                     line.set_gid(f"event-{event['index']}")
                     if len(detected)<=35:
-                        ax.text(event['time']/factor,.985,f"{event['index']+1}:{event.get('label',event['code'])}",transform=ax.get_xaxis_transform(),ha='center',va='top',fontsize=8,color='#8c8075',clip_on=True,in_layout=False)
+                        label_artist=ax.text(event['time']/factor,.985,f"{event['index']+1}:{event.get('label',event['code'])}",transform=ax.get_xaxis_transform(),ha='center',va='top',fontsize=8,color='#8c8075',clip_on=True,in_layout=False)
+                        label_artist._event_row=event['index']
                 self.update_baseline_spans(ax,float(time[0]),detected,chosen)
                 if highlight is not None:
                     target=highlight/factor;span=max((self.wend.value()-self.wstart.value())/factor,10/factor)
@@ -2047,6 +2083,17 @@ class Window(W.QMainWindow):
             frame.index.name=f'Trial / animal; Time ({unit})';tables[key]=frame
         return tables
 
+    def mean_visibility_changed(self,*_):
+        from .plots import mean_layer_visibility
+        if not hasattr(self,'mean_canvas') or not hasattr(self,'show_sem'):return
+        self.capture_result_styles()
+        figures=[self.mean_fig]
+        popup=getattr(self.mean_canvas,'plot_popup',None)
+        if popup is not None:figures.extend(dialog.figure for dialog in popup.windows.values())
+        for figure in figures:
+            mean_layer_visibility(figure,self.individual.isChecked(),self.show_mean.isChecked(),self.show_sem.isChecked())
+            figure.canvas.draw_idle()
+
     def draw_results(self, *_):
         if getattr(self,"_restoring_project",False):return
         self.capture_result_styles()
@@ -2067,7 +2114,8 @@ class Window(W.QMainWindow):
             self.heat_canvas.setMinimumHeight(len(selected)*max(230,round(self.plot_font_size*23)))
             self.mean_canvas.setMinimumHeight(len(selected)*max(230,round(self.plot_font_size*23)))
             result_panels(selected, self.mean_fig, "mean", self.lang, self.display_unit.currentText(),
-                          self.individual.isChecked(), self.plot_font_size,show_mean=self.show_mean.isChecked(),show_sem=self.show_sem.isChecked(),styles=self._result_styles)
+                          self.individual.isChecked(), self.plot_font_size,show_mean=self.show_mean.isChecked(),show_sem=self.show_sem.isChecked(),styles=self._result_styles,prepare_layers=True)
+            self.mean_visibility_changed()
             result_panels(selected, self.heat_fig, "heat", self.lang, self.display_unit.currentText(),
                           self.individual.isChecked(), self.plot_font_size, self.palette.currentData(),
                           self.limits(), self.result.settings.mode)
@@ -2135,7 +2183,7 @@ class Window(W.QMainWindow):
         for key in self._result_order:
             channel = result.channels[key]
             metric = "ΔF/F₀" if channel.metric == "dff" else "z-score"
-            checkbox = DraggableChannel(key, f"{channel.name} · {metric}", self.result_choices_widget)
+            checkbox = DraggableChannel(key, f"{channel.display_name} · {metric}", self.result_choices_widget)
             checkbox.setChecked(self._result_selection is None or key in self._result_selection)
             self.result_checks[key] = checkbox
             self.result_choices.addWidget(checkbox)
@@ -2249,8 +2297,12 @@ class Window(W.QMainWindow):
         payload=clean({key:state.get(key) for key in ('settings','sources','view')})
         return hashlib.sha256(json.dumps(payload,sort_keys=True,ensure_ascii=False,allow_nan=True).encode('utf-8')).hexdigest()
 
+    def empty_project(self):
+        return not (self.sources or self.pretreat_workspace.records or self.result is not None or self.aligned_workspace.records or self.project_busy())
+
     def confirm_close_project(self):
         if self._restarting:return True
+        if self.empty_project():return True
         if any(flag in sys.argv for flag in ('--self-check','--workflow-check','--layout-check','--update-check','--pretreat-check','--smoke-test')):return True
         try:
             self.mapping_changed();state=self.session_snapshot()
@@ -2342,16 +2394,16 @@ class Window(W.QMainWindow):
             action.setEnabled(Path(path).is_file())
             action.triggered.connect(lambda checked=False,p=path:self.load_project(p))
 
-    def load_project(self,path=None):
-        if self.project_busy():return
+    def load_project(self,path=None,*,_reuse_window=False):
+        if _reuse_window and self.project_busy():return
         if isinstance(path,bool):path=None
         if not path:path, _ = W.QFileDialog.getOpenFileName(self, self.t("project_load"), "", "Project (*.json)")
         if not path:
             return
-        if not self.project_path and (self.sources or self.pretreat_workspace.records or self.result is not None):
-            # Never replace an occupied, never-saved project when opening another one.
+        if not _reuse_window and not self.empty_project():
+            # Preserve nonempty projects, including unsaved work, in their window.
             target=self.new_project()
-            if target is not None:target.load_project(path)
+            if target is not None:target.load_project(path,_reuse_window=True)
             return
         try:
             with Path(path).open('r',encoding='utf-8') as header_file:
@@ -2406,6 +2458,7 @@ class Window(W.QMainWindow):
                               (self.wstart, s.window_start), (self.wend, s.window_end), (self.step, s.step)):
             widget.setValue(value)
         self.calc_z.setChecked(s.calculate_z)
+        self.trial_batch.setChecked(s.trial_batch)
         view = project.get("view", {})
         self.log.restore(view.get("activity_log",{}))
         self.preview_signals = view.get("preview_channels", {})

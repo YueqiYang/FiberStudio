@@ -4,6 +4,7 @@ import itertools
 from pathlib import Path
 import pandas as pd
 import numpy as np
+from .adaptive import AutoTable
 from PyQt5 import QtCore, QtWidgets as W
 from .core import read_table, guess_columns, _rwd_metadata, _rwd_header
 from .display import WrappingLabel, NoWheelComboBox, ClickWheelSpinBox
@@ -53,7 +54,7 @@ class ImportPreview(W.QDialog):
         self.directory_identity_note=WrappingLabel();layout.addWidget(self.directory_identity_note)
         self.directory_identity.toggled.connect(self.refresh)
         self.tabs=W.QTabWidget();layout.addWidget(self.tabs,1)
-        self.raw=W.QTableWidget();self.parsed=W.QTableWidget()
+        self.raw=AutoTable();self.parsed=AutoTable()
         for table,label in ((self.raw,self.tx("原文件行号预览","Original rows")),(self.parsed,self.tx("读取结果预览","Parsed data"))):
             table.setEditTriggers(W.QAbstractItemView.NoEditTriggers);table.horizontalHeader().setSectionResizeMode(W.QHeaderView.Interactive);self.tabs.addTab(table,label)
         self.populate(self.raw,raw_preview(path,sheet))
@@ -109,7 +110,6 @@ class ImportPreview(W.QDialog):
             for c,value in enumerate(values):
                 text="" if pd.isna(value) else str(value)
                 item=W.QTableWidgetItem(text[:500]);item.setToolTip(text[:4000]);table.setItem(r,c,item)
-        for c in range(len(frame.columns)):table.setColumnWidth(c,150)
     def refresh(self):
         try:
             frame=read_table(self.path,self.sheet,min_columns=2,options=self.options(),nrows=30)

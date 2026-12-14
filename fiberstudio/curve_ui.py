@@ -1,5 +1,5 @@
 from PyQt5 import QtCore, QtWidgets as W
-from .display import WrappingLabel, NoWheelComboBox, ClickWheelSpinBox
+from .display import WrappingLabel, ClickWheelSpinBox
 from .curves import settings, DEFAULTS
 
 
@@ -14,16 +14,9 @@ class CurvePanel(W.QWidget):
         self.sampling_label=WrappingLabel();self.sampling_label.setWordWrap(True);form.addRow(self.sampling_label)
         self.enabled=W.QCheckBox();self.bindings.append((self.enabled,"启用平滑","Enable smoothing"))
         form.addRow(self.enabled)
-        self.method=NoWheelComboBox()
-        self.method.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon);self.method.setMinimumContentsLength(14)
-        for name in ("mean","savgol","butterworth"):self.method.addItem("",name)
-        form.addRow(self.label("平滑方法","Smoothing method"),self.method)
-        self.window=workspace.number(1.,.001,1e6)
-        self.order=ClickWheelSpinBox();self.order.setRange(1,5);self.order.setValue(2)
-        self.cutoff=workspace.number(2.,.00001,1e6)
-        form.addRow(self.label("居中时间窗 (s)","Centered time window (s)"),self.window)
-        form.addRow(self.label("SG 多项式阶数","SG polynomial order"),self.order)
-        form.addRow(self.label("低通截止频率 (Hz)","Low-pass cutoff (Hz)"),self.cutoff)
+        from .smoothing_ui import SmoothingFields
+        self.smoothing_fields=SmoothingFields(form,self.label,workspace.number,self.tx)
+        for name in ('method','window','order','cutoff'):setattr(self,name,getattr(self.smoothing_fields,name))
         self.downsample=W.QCheckBox();self.bindings.append((self.downsample,"启用降采样／抽点","Enable downsampling / decimation"));form.addRow(self.downsample)
         self.stride=ClickWheelSpinBox();self.stride.setRange(1,1000000);self.stride.setValue(2)
         self.stride_label=self.label("每 N 点保留 1 点","Keep one in every N points")
@@ -62,7 +55,7 @@ class CurvePanel(W.QWidget):
 
     def translate(self):
         for widget,zh,en in self.bindings:widget.setText(self.tx(zh,en))
-        for i,(zh,en) in enumerate((("邻近时间窗均值（默认）","Centered time-window mean (default)"),("Savitzky–Golay","Savitzky–Golay"),("Butterworth 零相位低通","Butterworth zero-phase low-pass"))):self.method.setItemText(i,self.tx(zh,en))
+        self.smoothing_fields.translate()
         self.refresh_sampling()
 
     def refresh_sampling(self):

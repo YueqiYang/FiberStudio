@@ -10,11 +10,21 @@ def identity_first(frame,workspace,record=None):
     panel=getattr(workspace,'research',None)
     metadata=panel.metadata() if panel is not None else []
     lookup={str(m['file']):m for m in metadata}
+    original_names={}
+    if getattr(workspace,'aligned',False):
+        for item in workspace.records:
+            original=item.get('aligned_identity',{}).get('file')
+            if not original or original=='grand':continue
+            path=str(item['config'].path)
+            aliases=[path,str(Path(path).resolve()),Path(path).stem]
+            if panel is not None:aliases.append(panel.file_key(item))
+            for alias in aliases:original_names[alias]=Path(str(original)).name
     if record is not None:
         key=panel.file_key(record) if panel is not None else str(Path(record['config'].path).resolve())
         name=Path(record['config'].path).stem
         info=lookup.get(key) or (getattr(panel,'saved_metadata',{}).get(key) if panel is not None else None) or record.get('aligned_identity') or dict(animal=name,session=name)
         for column in ('animal','session'):result[column]=info.get(column,'')
+        if 'file' in result and key in original_names:result['file']=original_names[key]
         return result[['animal','session']+[c for c in result if c not in ('animal','session')]]
     stems={}
     for m in metadata:stems.setdefault(Path(str(m['file'])).stem,[]).append(m)
@@ -39,4 +49,5 @@ def identity_first(frame,workspace,record=None):
             values=[m.get('session','') for m in selected if m.get('animal')==row['animal'] and ('condition' not in row or m.get('condition')==row['condition'])]
             return '; '.join(dict.fromkeys(str(v) for v in values if v))
         result['session']=result.apply(sessions,axis=1) if len(result) else pd.Series(dtype=object)
+    if 'file' in result and original_names:result['file']=result['file'].map(lambda value:original_names.get(str(value),value))
     return result[['animal','session']+[c for c in result if c not in ('animal','session')]]

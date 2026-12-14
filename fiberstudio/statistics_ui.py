@@ -3,8 +3,9 @@ import json
 from pathlib import Path
 import numpy as np
 import pandas as pd
+from .adaptive import AutoTable
 from PyQt5 import QtCore, QtGui, QtWidgets as W
-from .display import WrappingLabel, NoWheelComboBox, HorizontalStrip, WorkspaceSplitter, WrappingPushButton, WrappingCheckBox
+from .display import WrappingLabel, NoWheelComboBox, HorizontalStrip, WorkspaceSplitter, WrappingPushButton, WrappingCheckBox, WrappingChannelChoices
 from .core import parse_codes, detect_events
 from .pretreat import arrays
 from .pretreat_stats import calculate_statistics, COLUMNS
@@ -26,7 +27,33 @@ HEADERS={
     "time_weighted_mean":("时间加权均值","Time-weighted mean"),"note":("备注","Note")}
 
 
-class CopyTable(W.QTableWidget):
+class StatisticsChoices(WrappingChannelChoices):
+    def sizeHint(self):
+        return QtCore.QSize(0,max(28,self.layout().heightForWidth(max(1,self.width()))))
+    def minimumSizeHint(self):return self.sizeHint()
+
+
+class StatisticsActions(W.QWidget):
+    def __init__(self):
+        super().__init__();self.buttons=[];self.columns=0
+        grid=W.QGridLayout(self);grid.setContentsMargins(0,0,0,0);grid.setSpacing(6)
+        self.setSizePolicy(W.QSizePolicy.Expanding,W.QSizePolicy.Minimum)
+    def addWidget(self,button):
+        self.buttons.append(button);self.reflow()
+    def reflow(self):
+        columns=3 if self.width()>=700 else 2 if self.width()>=440 else 1
+        grid=self.layout()
+        for button in self.buttons:grid.removeWidget(button)
+        for i,button in enumerate(self.buttons):grid.addWidget(button,i//columns,i%columns)
+        for i in range(3):grid.setColumnStretch(i,1 if i<columns else 0)
+        self.columns=columns;grid.invalidate();self.updateGeometry()
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        columns=3 if self.width()>=700 else 2 if self.width()>=440 else 1
+        if columns!=self.columns:self.reflow()
+
+
+class CopyTable(AutoTable):
     def keyPressEvent(self,event):
         if event.matches(QtGui.QKeySequence.Copy):
             self.copy_selection();event.accept();return
@@ -58,11 +85,20 @@ class StatisticsWorker(QtCore.QThread):
             results=[]
             for index,table,events,details,path in self.jobs:
                 if self.isInterruptionRequested():raise InterruptedError("Statistics cancelled / 已取消统计")
-                curve=details.get("curve_processing",{})
+                curve=(details or {}).get("curve_processing",{})
+                smoothing=options.get('smoothing');smoothing_note=''
+                if smoothing:
+                    from .curves import process_curves,settings
+                    values=settings(dict(smoothing,smooth=True,downsample=False,trim=False,bad_intervals=[],antialias=False))
+                    table,info=process_curves(table,values)
+                    parameters=(f"cutoff_hz={values['cutoff_hz']:g}" if values['method']=='butterworth' else f"window_s={values['window_s']:g}"+(f", polynomial={values['polynomial']}" if values['method']=='savgol' else ''))
+                    smoothing_note=f"Smoothed statistics: {values['method']}, {parameters} / 平滑后统计：{values['method']}, {parameters}"
+                    if info['warnings']:smoothing_note+='; '+'; '.join(info['warnings'])
                 frame=calculate_statistics(table,options["windows"],options["time_mode"],codes,metrics,
                     options["channels"],Path(path).stem,event_number=options.get("event_number"),
                     events_override=events,max_gap=curve.get("statistics_max_gap_s"),
                     forbidden=curve.get("source_time_gaps",()),cancelled=self.isInterruptionRequested,alignment=options.get("alignment","onset"),min_duration=options.get("min_duration",0),reject_overlap=options.get("reject_overlap",False))
+                if smoothing_note and not frame.empty:frame['note']=frame['note'].map(lambda note:'; '.join(filter(None,(note,smoothing_note))))
                 results.append((index,frame))
             self.completed.emit(results,None)
         except Exception as exc:self.completed.emit([],str(exc))
@@ -72,11 +108,12 @@ class StatisticsPanel(W.QWidget):
     def __init__(self,workspace):
         super().__init__();self.workspace=workspace;self.loading=True;self.bindings=[];self.worker=None;self._pending=False
         self.checks={};self.frame=pd.DataFrame(columns=COLUMNS);self.cursor_bindings={};self._cursor_updating=False
+        self.smoothing=None;self.smoothing_parameters=None
         self.cursor_timer=QtCore.QTimer(self);self.cursor_timer.setSingleShot(True);self.cursor_timer.timeout.connect(self.calculate_from_cursors)
         workspace.canvas.cursors.changed.connect(self.cursor_changed)
         layout=W.QVBoxLayout(self);layout.setContentsMargins(5,5,5,5)
         from .display import WrappingChannelChoices
-        options=WrappingChannelChoices();self.options_widget=options;row=options.layout()
+        options=StatisticsChoices();self.options_widget=options;row=options.layout()
         self.time_mode=NoWheelComboBox();self.time_mode.addItem("", "event");self.time_mode.addItem("", "absolute")
         time_label=self.label("区间时间基准","Window time basis");row.addWidget(time_label);row.addWidget(self.time_mode)
         codes_label=self.label("事件编码","Event codes");row.addWidget(codes_label);self.codes=W.QLineEdit("all");self.codes.setMaximumWidth(120);row.addWidget(self.codes)
@@ -88,7 +125,7 @@ class StatisticsPanel(W.QWidget):
             for widget in (time_label,self.time_mode,codes_label,self.codes,event_label,self.event):widget.hide()
             self.time_basis_label=self.label('时间统一相对对齐事件 0 点 (s)','Time relative to alignment event 0 (s)')
             self.time_mode.setCurrentIndex(self.time_mode.findData('absolute'))
-            sources=WrappingChannelChoices();self.sources_widget=sources;source_row=sources.layout()
+            sources=StatisticsChoices();self.sources_widget=sources;source_row=sources.layout()
             self.source_individual=WrappingCheckBox();self.source_mean=WrappingCheckBox()
             self.bindings.extend(((self.source_individual,'单条曲线（trial／文件）','Individual curves (trials / files)'),(self.source_mean,'平均曲线（描述性统计）','Mean curves (descriptive statistics)')))
             for box,source in ((self.source_individual,workspace.individual),(self.source_mean,workspace.mean)):
@@ -102,20 +139,22 @@ class StatisticsPanel(W.QWidget):
         if getattr(workspace,'aligned',False):
             for widget in (alignment_label,self.alignment,self.reject_overlap,self.min_duration):widget.hide()
         from .display import WrappingChannelChoices
-        self.channel_widget=WrappingChannelChoices();self.channel_row=self.channel_widget.layout()
+        self.channel_widget=StatisticsChoices();self.channel_row=self.channel_widget.layout()
         self.all_channels=W.QCheckBox();self.bindings.append((self.all_channels,'全部通道','All channels'));self.channel_row.addWidget(self.all_channels)
         self.all_channels.toggled.connect(self.select_all_channels);layout.addWidget(self.channel_widget)
-        self.windows=W.QTableWidget(1,3);self.windows.setMaximumHeight(180);self.windows.setMinimumHeight(60)
+        self.windows=AutoTable(1,3);self.windows.setMaximumHeight(180);self.windows.setMinimumHeight(60)
         self.windows.setItem(0,0,W.QTableWidgetItem("Response"));self.windows.setItem(0,1,W.QTableWidgetItem("0"));self.windows.setItem(0,2,W.QTableWidgetItem("30"))
         self.windows.horizontalHeader().setSectionResizeMode(W.QHeaderView.Interactive)
-        self.windows.setColumnWidth(0,190);self.windows.setColumnWidth(1,120);self.windows.setColumnWidth(2,120)
         from .cursor_fields import CursorBoundaryDelegate
         self.boundary_delegate=CursorBoundaryDelegate(self);self.windows.setItemDelegate(self.boundary_delegate)
         layout.addWidget(self.windows)
-        actions_widget=WrappingChannelChoices();actions=actions_widget.layout();actions.addWidget(self.button("添加区间","Add interval",self.add_window))
+        actions_widget=StatisticsActions();self.actions_widget=actions_widget
+        actions=actions_widget
+        actions.addWidget(self.button("添加区间","Add interval",self.add_window))
         actions.addWidget(self.button("删除区间","Remove interval",self.remove_window))
         actions.addWidget(self.workspace.register_selection_button("statistics",self.button("在预览图拖选","Select interval on preview",lambda:self.workspace.arm_selection("statistics"))))
         actions.addWidget(self.button("计算勾选文件的统计","Calculate for checked files",self.calculate))
+        self.smooth_button=self.button('平滑后统计','Statistics after smoothing',self.calculate_smoothed);actions.addWidget(self.smooth_button)
         actions.addWidget(self.button("复制选中单元格","Copy selected cells",lambda:self.table.copy_selection()))
         actions.addWidget(self.button("复制全部（含表头）","Copy all with headers",self.copy_all));layout.addWidget(actions_widget)
         layout.addWidget(self.button("保存 CSV…","Save CSV…",self.save_csv))
@@ -149,6 +188,7 @@ class StatisticsPanel(W.QWidget):
 
     def translate(self):
         for widget,zh,en in self.bindings:widget.setText(self.tx(zh,en))
+        self.actions_widget.reflow()
         self.time_mode.setItemText(0,self.tx("相对每个事件","Relative to each event"));self.time_mode.setItemText(1,self.tx("记录绝对时间","Absolute recording time"))
         self.windows.setHorizontalHeaderLabels([self.tx("区间名称","Window"),self.tx("开始 (s)","Start (s)"),self.tx("结束 (s)","End (s)")])
         self.alignment.setItemText(0,self.tx("开始点","Onset"));self.alignment.setItemText(1,self.tx("结束点","Offset"))
@@ -284,7 +324,7 @@ class StatisticsPanel(W.QWidget):
     def calculate_from_cursors(self):
         if not self.cursor_bindings:return
         if self.workspace.busy() or any(manager.drag is not None for manager in (self.workspace.canvas.cursors,self.workspace.multi_preview.canvas.cursors)):self.cursor_timer.start(100);return
-        self.calculate(quiet=True)
+        self.calculate(quiet=True,smoothing=self.smoothing)
 
     def changed(self,*_):
         self.sync_all_channels()
@@ -326,10 +366,11 @@ class StatisticsPanel(W.QWidget):
             windows.append(dict(label=values[0] or f"Window {r+1}",start=a,end=b))
         aligned=getattr(self.workspace,'aligned',False)
         return dict(alignment="offset" if not aligned and self.alignment.currentIndex()==1 else "onset",min_duration=0 if aligned else self.min_duration.value(),reject_overlap=False if aligned else self.reject_overlap.isChecked(),windows=windows,time_mode='absolute' if aligned else self.time_mode.currentData(),codes='all' if aligned else self.codes.text(),event_number=None if aligned else self.event.currentData(),
-                    dff=self.dff.isChecked(),z=self.z.isChecked(),channels=[n for n,b in self.checks.items() if b.isChecked()])
+                    dff=self.dff.isChecked(),z=self.z.isChecked(),channels=[n for n,b in self.checks.items() if b.isChecked()],smoothing=self.smoothing)
 
     def restore_options(self,state):
         self.loading=True
+        self.smoothing=state.get('smoothing');self.smoothing_parameters=state.get('smoothing_parameters',self.smoothing)
         self.alignment.setCurrentIndex(1 if state.get("alignment")=="offset" else 0);self.min_duration.setValue(state.get("min_duration",0));self.reject_overlap.setChecked(state.get("reject_overlap",False))
         self.time_mode.setCurrentIndex(max(0,self.time_mode.findData('absolute' if getattr(self.workspace,'aligned',False) else state.get("time_mode","event"))))
         self.codes.setText(state.get("codes","all"));self.dff.setChecked(state.get("dff",True));self.z.setChecked(state.get("z",False))
@@ -342,22 +383,39 @@ class StatisticsPanel(W.QWidget):
         self.cursor_bindings={(int(b["row"]),int(b["column"])):dict(b) for b in state.get("cursor_bindings",[]) if int(b["row"])<self.windows.rowCount() and int(b["column"]) in (1,2)}
         self.loading=False;self.sync_all_channels();self.refresh_cursor_bindings();self.update_window_height();self.render()
 
-    def calculate(self,*_,quiet=False):
+    def calculate_smoothed(self):
+        if self.workspace.busy():return
+        from .smoothing_ui import StatisticsSmoothingDialog
+        record=self.workspace.record();values=self.smoothing_parameters or (record['config'].curve if record else None)
+        dialog=StatisticsSmoothingDialog(self,values)
+        if dialog.exec_()!=W.QDialog.Accepted:return
+        self.smoothing_parameters=dialog.values
+        self.calculate(smoothing=dialog.values)
+
+    def calculate(self,*_,quiet=False,smoothing=None):
         pre=self.workspace
         if pre.busy():return
         if pre.channel() and not pre.apply_channel():return
         try:
             pre.curves.commit_current()
             if hasattr(self.workspace,"ensure_current"):self.workspace.ensure_current()
-            options=self.options();parse_codes(options["codes"])
+            options=self.options();options['smoothing']=smoothing;parse_codes(options["codes"])
             if not options["windows"] or not (options["dff"] or options["z"]) or not options["channels"]:
                 raise ValueError(self.tx("请选择区间、通道和ΔF/F0或Z-score。","Select intervals, channels and ΔF/F0 or Z-score."))
             jobs=[]
+            from .analysis_scope import analysis_indices
+            indices=getattr(self,'_last_analysis_scope',None) if quiet else analysis_indices(pre)
+            if indices is None:
+                if not quiet:return
+                indices=[i for i in range(len(pre.records)) if pre.files.item(i) is not None and pre.files.item(i).checkState()==QtCore.Qt.Checked]
+            self._last_analysis_scope=indices
             for i,record in enumerate(pre.records):
-                if pre.files.item(i).checkState()!=QtCore.Qt.Checked:continue
+                if i not in indices:continue
+                if not (pre.files.item(i) is not None and pre.files.item(i).checkState()==QtCore.Qt.Checked):continue
                 if record["result"] is None:raise ValueError(self.tx("请先完成预处理并应用曲线加工。","Complete pretreatment and apply curve processing first."))
                 jobs.append((i,record["result"],self.record_events(record),record["details"],record["config"].path))
             if not jobs:raise ValueError(self.tx("请勾选文件。","Check files to analyze."))
+            self.smoothing=smoothing
             self._pending=True
             self._calculation_options=options
             self.worker=StatisticsWorker(jobs,options)
@@ -380,12 +438,15 @@ class StatisticsPanel(W.QWidget):
             self._pending=False;self.cursor_timer.start(100);return
         if error:
             self._pending=False
+            from .activity_log import record_analysis
+            record_analysis(pre,'statistics',getattr(self,'_calculation_options',{}),error=error)
             self.status.setText(error);pre.host.status.setText(error)
             if not self._quiet and not self.worker.isInterruptionRequested():pre.host.message(error)
             return
         for index,frame in results:pre.records[index]["statistics"]=pre.annotate_frame(frame) if hasattr(pre,"annotate_frame") else frame
         self.render()
-        message=self.tx("统计完成，表格行数：","Statistics complete; rows: ")+str(len(self.frame))
+        message=self.tx("平滑后统计完成，表格行数：","Smoothed statistics complete; rows: ") if self.smoothing else self.tx("统计完成，表格行数：","Statistics complete; rows: ")
+        message+=str(len(self.frame))
         if self.frame.empty:message=self.tx("没有匹配事件或已计算的指标；可改用记录绝对时间，或先计算所选ΔF/F0／Z-score。","No matching events or calculated metrics. Try absolute time or calculate the chosen ΔF/F0 / Z-score first.")
         from .activity_log import record_analysis
         record_analysis(pre,'statistics',getattr(self,'_calculation_options',{}),{'rows':len(self.frame),'files':[pre.records[index]['config'].path for index,_ in results]})
@@ -394,7 +455,7 @@ class StatisticsPanel(W.QWidget):
 
     def render(self):
         from .table_identity import identity_first
-        frames=[identity_first(r['statistics'],self.workspace,record=r) for i,r in enumerate(self.workspace.records) if r.get('statistics') is not None and self.workspace.files.item(i).checkState()==QtCore.Qt.Checked]
+        frames=[identity_first(r['statistics'],self.workspace,record=r) for i,r in enumerate(self.workspace.records) if r.get('statistics') is not None and (self.workspace.files.item(i) is not None and self.workspace.files.item(i).checkState()==QtCore.Qt.Checked)]
         self.frame=pd.concat(frames,ignore_index=True) if frames else pd.DataFrame(columns=['animal','session']+COLUMNS)
         columns=[c for c in ('animal','session') if c in self.frame]+COLUMNS
         if {'start_s','end_s'}.issubset(self.frame.columns):
@@ -409,9 +470,8 @@ class StatisticsPanel(W.QWidget):
                     text="; ".join(self.tx(*(p.split(" / ",1)[::-1] if " / " in p else (p,p))) for p in text.split("; "))
                 item=W.QTableWidgetItem(format(value,".6g") if isinstance(value,(int,float,np.number)) and np.isfinite(value) else text)
                 item.setData(QtCore.Qt.UserRole,text);item.setToolTip(text);self.table.setItem(r,c,item)
-        widths={"file":130,"signal":180,"metric":75,"window":80,"event_number":65,"mean":110,"sd":110,"maximum":110,"minimum":110,"auc":180,"n":65,"note":230}
         for c,name in enumerate(columns):
-            self.table.setColumnWidth(c,widths.get(name,125));self.table.horizontalHeaderItem(c).setToolTip(self.tx(*HEADERS[name]))
+            self.table.horizontalHeaderItem(c).setToolTip(self.tx(*HEADERS[name]))
         self.table.horizontalHeaderItem(columns.index('auc')).setToolTip(self.tx('整个选定区间的有符号积分：总AUC = 正AUC + 负AUC；不跨越缺失段。','Signed integral over the selected window: total AUC = positive AUC + negative AUC; gaps are excluded.'))
 
     def copy_all(self):
@@ -427,7 +487,7 @@ class StatisticsPanel(W.QWidget):
                  [self.tx(*HEADERS[c]) for c in columns])
 
     def snapshot(self):
-        try:return dict(self.options(),cursor_bindings=list(self.cursor_bindings.values()))
+        try:return dict(self.options(),smoothing_parameters=self.smoothing_parameters,cursor_bindings=list(self.cursor_bindings.values()))
         except (ValueError,TypeError):return None
 
 

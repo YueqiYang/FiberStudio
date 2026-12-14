@@ -13,9 +13,9 @@ def test_mean_and_sem_colors_survive_redraw_and_save(view,app,monkeypatch):
     window.individual.setChecked(False);settle(app)
     assert window._result_styles[key]['mean_color']=='#ffaa00' and window._result_styles[key]['sem_color']=='#ff0000'
     window.show_mean.setChecked(False);settle(app)
-    assert not any(line.get_gid()=='alignment-mean' for line in window.mean_fig.axes[0].lines)
+    assert not any(line.get_gid()=='alignment-mean' and line.get_visible() for line in window.mean_fig.axes[0].lines)
     window.show_mean.setChecked(True);window.show_sem.setChecked(False);settle(app)
-    assert not window.mean_fig.axes[0].collections
+    assert not any(band.get_visible() for band in window.mean_fig.axes[0].collections)
     window.show_sem.setChecked(True);settle(app)
     assert not hasattr(window,'sem_color_button')
     from fiberstudio.figure_editor import edit_figure

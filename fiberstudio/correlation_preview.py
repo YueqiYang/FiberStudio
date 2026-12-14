@@ -127,12 +127,12 @@ class CorrelationOverview(W.QWidget):
         old=self.file_choice.currentData();had=self.file_choice.count()>0;self.file_choice.blockSignals(True);self.file_choice.clear()
         p=self.panel;self.file_choice.addItem(p.tx('全部勾选文件','All checked files'),None)
         for i,record in enumerate(p.workspace.records):
-            if p.workspace.files.item(i).checkState()==QtCore.Qt.Checked:
+            if (p.workspace.files.item(i) is not None and p.workspace.files.item(i).checkState()==QtCore.Qt.Checked):
                 self.file_choice.addItem(f"{i+1}. {Path(record['config'].path).name}",i)
         self.file_choice.setCurrentIndex(max(0,self.file_choice.findData(old)) if had else min(1,self.file_choice.count()-1));self.file_choice.blockSignals(False)
     def records(self):
         p=self.panel;choice=self.file_choice.currentData()
-        return [r for i,r in enumerate(p.workspace.records) if p.workspace.files.item(i).checkState()==QtCore.Qt.Checked and (choice is None or choice==i)]
+        return [r for i,r in enumerate(p.workspace.records) if (p.workspace.files.item(i) is not None and p.workspace.files.item(i).checkState()==QtCore.Qt.Checked) and (choice is None or choice==i)]
     def filter_file(self,frame):
         if frame.empty or self.file_choice.currentData() is None:return frame
         names={self.panel.file_key(r) for r in self.records()}
@@ -178,7 +178,7 @@ class CorrelationOverview(W.QWidget):
                 line._fiber_raw_trace=reduce_trace(t[keep],raw_y)
         if extents and max(v[1] for v in extents)>min(v[0] for v in extents):ax.set_xlim(min(v[0] for v in extents),max(v[1] for v in extents))
         elif b>a:ax.set_xlim(a,b)
-        ax.set_title(p.tx('所选区间 · 通道叠加','Selected window · channel overlay'),fontsize=10)
+        ax.set_title(p.tx('所选区间 · 通道叠加','Selected window\nChannel overlay'),fontsize=10)
         ax.set_xlabel(p.tx('时间 (s)','Time (s)'));ax.set_ylabel(('Normalized' if p.workspace.host.lang=='en' else '按极值缩放') if self.normalize.isChecked() else p.correlation_metric.currentText());style_axis(ax)
         if ax.lines:
             legend=draggable_legend(ax,fontsize=6,loc='best');legend.set_in_layout(False)

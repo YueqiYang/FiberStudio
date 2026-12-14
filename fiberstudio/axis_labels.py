@@ -3,6 +3,7 @@
 def wrap_axis_labels(figure,renderer):
     changed=False
     for ax in figure.axes:
+        if wrap_trace_title(ax,renderer):changed=True
         text=ax.yaxis.label
         if not text.get_visible() or text.get_rotation() not in (90,270):continue
         current=text.get_text();previous=getattr(text,'_fiber_wrapped_label',None)
@@ -35,3 +36,31 @@ def wrap_axis_labels(figure,renderer):
         if current!=wrapped:text.set_text(wrapped);changed=True
         text._fiber_wrapped_label=wrapped
     return changed
+
+def wrap_trace_title(ax,renderer):
+    text=ax._left_title
+    if not hasattr(text,'_trace_original'):return False
+    current=text.get_text()
+    if current!=getattr(text,'_trace_last',current):text._trace_original=current
+    width=max(40,ax.bbox.width-6)
+    font=text.get_fontproperties()
+    key=(text._trace_original,int(width),renderer.points_to_pixels(1),str(font))
+    if key==getattr(text,'_trace_layout',None):return False
+    text._trace_layout=key
+    lines=[]
+    for part in text._trace_original.splitlines():
+        while part:
+            lo,hi=1,len(part)
+            while lo<hi:
+                n=(lo+hi+1)//2
+                if renderer.get_text_width_height_descent(part[:n],font,False)[0]<=width:lo=n
+                else:hi=n-1
+            if lo<len(part):
+                boundary=max(part.rfind(c,0,lo) for c in (' ','_','-'))+1
+                if boundary>lo*.65:lo=boundary
+            lines.append(part[:lo].rstrip())
+            part=part[lo:].lstrip()
+    text._trace_last='\n'.join(lines)
+    if current==text._trace_last:return False
+    text.set_text(text._trace_last)
+    return True

@@ -101,7 +101,7 @@ class ExportOptions(W.QWidget):
             metrics,channels=self.options()
             # Alignment modes use a single input scale; prefer normalized fluorescence, then Z, then final signal.
             kind=next((key for key in ('dff','z','processed') if key in metrics),None)
-            records=[r for i,r in enumerate(pre.records) if pre.files.item(i).checkState()==QtCore.Qt.Checked]
+            records=[r for i,r in enumerate(pre.records) if (pre.files.item(i) is not None and pre.files.item(i).checkState()==QtCore.Qt.Checked)]
             if mode=='trials':records=[pre.record()]
             if not records or any(r['result'] is None for r in records):raise ValueError(self.tx('请先完成处理','Complete processing first'))
             target=pre.host.analysis_target_project(mode)

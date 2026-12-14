@@ -221,7 +221,14 @@ def run_workflow_check(window, destination):
         settle(.03)
     settle()
     assert window.event_table.rowCount() == 3 and window.event_table.columnCount() == 10
-    assert window.event_table.columnWidth(0) < 80
+    window.tabs.setCurrentWidget(window.pages["raw_tab"])
+    settle()
+    table = window.event_table
+    assert table.isVisible()
+    header = table.horizontalHeader()
+    for col in range(table.columnCount()):
+        expected = max(header.minimumSectionSize(), header.sectionSizeHint(col)+8, table.sizeHintForColumn(col)+6)
+        assert table.columnWidth(col) == expected, (col, table.columnWidth(col), expected)
     window.event_table.horizontalHeader().resizeSection(0, 85)
     ax = window.raw_fig.axes[0]
     ax.set_xlim(100, 200)

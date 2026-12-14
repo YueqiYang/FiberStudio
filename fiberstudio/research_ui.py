@@ -4,6 +4,7 @@ import textwrap
 from pathlib import Path
 import pandas as pd
 import numpy as np
+from .adaptive import AutoTable
 from PyQt5 import QtCore, QtWidgets as W
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg, NavigationToolbar2QT
@@ -28,7 +29,7 @@ class ResearchPanel(W.QWidget):
         self.workspace_scroll=W.QScrollArea();self.workspace_scroll.setWidgetResizable(True);self.workspace_scroll.setFrameShape(W.QFrame.NoFrame);shell.addWidget(self.workspace_scroll)
         content=W.QWidget();self.workspace_scroll.setWidget(content);root=W.QVBoxLayout(content)
         self.tabs=W.QTabWidget();root.addWidget(self.tabs)
-        self.meta=W.QTableWidget(0,4);self.meta.horizontalHeader().setSectionResizeMode(W.QHeaderView.Interactive)
+        self.meta=AutoTable(0,4);self.meta.horizontalHeader().setSectionResizeMode(W.QHeaderView.Interactive)
         page=W.QWidget();box=W.QVBoxLayout(page);box.addWidget(self.label('同一动物跨文件请填写相同ID；session标识一次实验。条件A/B用于比较。默认文件名只是占位，请核对后计算。','Use the same animal ID across files; session identifies a recording. Verify filename placeholders before analysis.'))
         box.addWidget(self.button('批量填写选中行','Fill selected rows',self.fill_metadata));box.addWidget(self.meta);self.metadata_page=page
         self.metadata_dialog=W.QDialog(workspace);self.metadata_dialog.resize(760,420);W.QVBoxLayout(self.metadata_dialog).addWidget(page)
@@ -154,7 +155,7 @@ class ResearchPanel(W.QWidget):
 
     def correlation_signature(self):
         selected=tuple(self.channels.item(i).text() for i in range(self.channels.count()) if self.channels.item(i).checkState()==QtCore.Qt.Checked)
-        return (selected,self.start.value(),self.end.value(),self.lag.value(),self.method.currentText(),tuple((r['config'].path,id(r.get('result'))) for i,r in enumerate(self.workspace.records) if self.workspace.files.item(i).checkState()==QtCore.Qt.Checked))
+        return (selected,self.start.value(),self.end.value(),self.lag.value(),self.method.currentText(),tuple((r['config'].path,id(r.get('result'))) for i,r in enumerate(self.workspace.records) if (self.workspace.files.item(i) is not None and self.workspace.files.item(i).checkState()==QtCore.Qt.Checked)))
     def label(self,z,e):
         w=WrappingLabel();w.setWordWrap(True);self.bindings.append((w,z,e));return w
     def button(self,z,e,cb):
@@ -285,41 +286,54 @@ class ResearchPanel(W.QWidget):
         if getattr(self,'_calculated_signature',None)!=self.correlation_signature():self._correlation_stale=True
         self.render()
         self.refresh_conditions()
-    def jobs(self):
+    def jobs(self,indices=None):
         if hasattr(self.workspace,"ensure_current"):self.workspace.ensure_current()
         selected=[self.channels.item(i).text() for i in range(self.channels.count()) if self.channels.item(i).checkState()==QtCore.Qt.Checked]
         jobs=[]
         for i,r in enumerate(self.workspace.records):
-            if self.workspace.files.item(i).checkState()!=QtCore.Qt.Checked:continue
+            if indices is not None and i not in indices:continue
+            if not (self.workspace.files.item(i) is not None and self.workspace.files.item(i).checkState()==QtCore.Qt.Checked):continue
             if r['result'] is None:raise ValueError(self.tx('请完成勾选文件的预处理','Complete pretreatment for checked files'))
             cols=[c for c in selected if c in r['result']]
             if cols:jobs.append((self.file_key(r),r['result'].copy(),cols))
         if not jobs:raise ValueError(self.tx('请刷新并勾选结果通道','Refresh and select result channels'))
         return jobs
-    def launch(self,task):
+    def launch(self,task,action="relationships"):
         if self.worker and self.worker.isRunning():return
+        self.running_action=action
         self.worker=ResearchWorker(task);self.worker.done.connect(self.completed);self.setEnabled(False);self.worker.start()
     def completed(self,frames,error):
         self.setEnabled(True)
-        if error:self.workspace.host.message(error);return
+        if error:
+            from .activity_log import record_analysis
+            record_analysis(self.workspace,self.running_action,error=error)
+            self.workspace.host.message(error);return
         from .activity_log import record_analysis
         action='relationships' if 'lag_curves' in frames else 'conditions'
         parameters=dict(start_s=self.start.value(),end_s=self.end.value(),maximum_lag_s=self.lag.value(),method=self.method.currentText(),channels=[name for name,box in self.correlation_checks.items() if box.isChecked()]) if action=='relationships' else dict(source=self.group_source.currentData(),metric=self.measure.currentData(),test=self.comparison_method.currentData(),paired=self.paired.isChecked(),conditions=[self.conditions.item(i).text() for i in range(self.conditions.count()) if self.conditions.item(i).checkState()==QtCore.Qt.Checked])
         record_analysis(self.workspace,action,parameters,{key:len(frame) for key,frame in frames.items()})
+        if action=='relationships' and getattr(self.workspace,'aligned',False) and getattr(getattr(self.workspace.result,'settings',None),'trial_batch',False):
+            for key,frame in list(frames.items()):
+                old=self.frames.get(key)
+                if old is not None and not old.empty and 'file' in old:
+                    frames[key]=pd.concat([old[~old.file.isin(getattr(self,'_calculation_files',set()))],frame],ignore_index=True)
         self.frames.update(frames);self.refresh_results("lag_curves" if "lag_curves" in frames else None)
         if "lag_curves" in frames:self._correlation_stale=False;self._calculated_signature=self.correlation_signature();self.render();self.result_tabs.setCurrentWidget(self.preview_page)
         self.status.setText(self.tx('计算完成；结果对应最近一次计算的参数与数据。','Complete; results refer to the last calculated parameters and data.'))
-    def group_frame(self):
+    def group_frame(self,indices=None):
         if self.group_source.currentData()=='kinetics':
             data=self.kinetic.summary.copy()
             if len(data):
                 data['file']=data['file'].map(lambda p:Path(p).stem if getattr(self.workspace,'aligned',False) else str(Path(p).resolve()));data['metric']=data.signal.map(lambda s:s.rsplit(' | ',1)[-1])
                 if 'tau_s' in data and 'fit_reliable' in data:data.loc[~data.fit_reliable.fillna(False),'tau_s']=np.nan
             if len(data):
-                allowed={self.file_key(r) for i,r in enumerate(self.workspace.records) if not r.get('descriptive_only') and self.workspace.files.item(i).checkState()==QtCore.Qt.Checked};data=data[data.file.isin(allowed)]
+                allowed={self.file_key(r) for i,r in enumerate(self.workspace.records) if not r.get('descriptive_only') and (self.workspace.files.item(i) is not None and self.workspace.files.item(i).checkState()==QtCore.Qt.Checked)};data=data[data.file.isin(allowed)]
+            if indices is not None and len(data):data=data[data.file.isin({self.file_key(self.workspace.records[i]) for i in indices})]
             return data
-        frames=[r['statistics'].assign(file=self.file_key(r)) for i,r in enumerate(self.workspace.records) if r.get('statistics') is not None and not r.get('descriptive_only') and self.workspace.files.item(i).checkState()==QtCore.Qt.Checked]
-        return pd.concat(frames,ignore_index=True) if frames else pd.DataFrame()
+        frames=[r['statistics'].assign(file=self.file_key(r)) for i,r in enumerate(self.workspace.records) if r.get('statistics') is not None and not r.get('descriptive_only') and (self.workspace.files.item(i) is not None and self.workspace.files.item(i).checkState()==QtCore.Qt.Checked)]
+        data=pd.concat(frames,ignore_index=True) if frames else pd.DataFrame()
+        if indices is not None and len(data):data=data[data.file.isin({self.file_key(self.workspace.records[i]) for i in indices})]
+        return data
     def group_controls_changed(self,*_):
         selected=self.measure.currentData();self.measure.clear()
         keys=['mean','auc','maximum','minimum','sd','time_weighted_mean'] if self.group_source.currentData()=='interval' else ['latency_s','rise_time_s','fall_time_s','t50_s','tau_s']
@@ -351,26 +365,33 @@ class ResearchPanel(W.QWidget):
         self.refresh()
         try:
             if hasattr(self.workspace,"ensure_current"):self.workspace.ensure_current()
-            data=self.group_frame();meta=self.metadata();measure=self.measure.currentData();method=self.comparison_method.currentData();conditions=[self.conditions.item(i).text() for i in range(self.conditions.count()) if self.conditions.item(i).checkState()==QtCore.Qt.Checked];control=self.control.currentText() if self.only_control.isChecked() else None;source=self.condition_source.currentData();stratify=self.stratify.isChecked()
+            from .analysis_scope import analysis_indices
+            indices=analysis_indices(self.workspace)
+            if indices is None:return
+            data=self.group_frame(indices);meta=self.metadata();measure=self.measure.currentData();method=self.comparison_method.currentData();conditions=[self.conditions.item(i).text() for i in range(self.conditions.count()) if self.conditions.item(i).checkState()==QtCore.Qt.Checked];control=self.control.currentText() if self.only_control.isChecked() else None;source=self.condition_source.currentData();stratify=self.stratify.isChecked()
             if data.empty:raise ValueError(self.tx('请先计算相应的区间或动力学统计','Calculate the selected interval or kinetic summaries first'))
             def task():
                 summary=summarize_conditions(data,meta,measure,source,stratify);overall,pairs,descriptive=compare_groups(summary,measure,conditions,method,control)
                 return {'animal_summary':summary,'omnibus_tests':overall,'posthoc_tests':pairs,'group_descriptives':descriptive}
-            self.launch(task)
+            self.launch(task,'conditions')
         except Exception as e:self.workspace.host.message(str(e))
     def events(self):
         from .pretreat import arrays
         from .core import detect_events
         rows=[]
         for i,r in enumerate(self.workspace.records):
-            if self.workspace.files.item(i).checkState()!=QtCore.Qt.Checked:continue
+            if not (self.workspace.files.item(i) is not None and self.workspace.files.item(i).checkState()==QtCore.Qt.Checked):continue
             t,e=arrays(r["frame"],r["config"])
             rows.extend(dict(file=self.file_key(r),**event) for event in detect_events(t,e))
         self.completed({"event_durations":pd.DataFrame(rows)},None)
 
     def regions(self):
         try:
-            jobs=self.jobs();a,b=self.start.value(),self.end.value();lag=self.lag.value();method=self.method.currentText();types={self.file_key(r):('mean_curve' if r.get('descriptive_only') else 'individual_curve') for r in self.workspace.records};aligned=getattr(self.workspace,'aligned',False)
+            from .analysis_scope import analysis_indices
+            indices=analysis_indices(self.workspace)
+            if indices is None:return
+            jobs=self.jobs(indices);a,b=self.start.value(),self.end.value();lag=self.lag.value();method=self.method.currentText();types={self.file_key(r):('mean_curve' if r.get('descriptive_only') else 'individual_curve') for r in self.workspace.records};aligned=getattr(self.workspace,'aligned',False)
+            self._calculation_files={job[0] for job in jobs}
             if any(len(cols)<2 for _,_,cols in jobs):raise ValueError(self.tx('每个文件至少选择两个通道','Select at least two channels per file'))
             def task():
                 frames=[]
@@ -430,7 +451,7 @@ class ResearchPanel(W.QWidget):
             draggable_legend(ax,fontsize=7)
         elif self.tabs.currentIndex()==3:
             self.pair_identity.setText(self.tx('计算后显示 A、B 通道。正滞后表示 B 晚于 A。','A and B channels appear after calculation. Positive lag means B follows A.'))
-            ax.text(.5,.5,self.tx('选择通道与时间范围后计算交叉相关','Select channels and a time range, then calculate cross-correlation'),ha='center',va='center',transform=ax.transAxes,color='#8fa3b2');ax.set_axis_off()
+            ax.text(.5,.5,self.tx('选择通道与时间范围后计算交叉相关','Select channels and a time range, then calculate cross-correlation'),ha='center',va='center',transform=ax.transAxes,color='#8fa3b2',wrap=True,in_layout=False);ax.set_axis_off()
         self.canvas.draw_idle()
     def save_csv(self):
         from .table_export import save_csv

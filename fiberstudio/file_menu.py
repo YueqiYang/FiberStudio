@@ -41,8 +41,9 @@ def install_file_menu(widget,path_at,remove_at,language,message,busy):
         for key,cn,en in [('remove','移除','Remove'),('open','打开（默认程序）','Open (default app)'),('with','打开方式…','Open with…'),('folder','打开路径','Open file location'),('copy','复制路径','Copy path')]:
             action=menu.addAction(cn if zh else en);action.setData(key)
             if key=='remove':action.setEnabled(not busy())
+        if hasattr(widget,'video_menu') and not busy():widget.video_menu(menu,index)
         selected=menu.exec_(widget.viewport().mapToGlobal(position))
-        if selected is None:return
+        if selected is None or selected.data() is None:return
         try:perform_file_action(selected.data(),path,widget,lambda:remove_at(index) if not busy() else None)
         except Exception as error:message(str(error))
     widget.customContextMenuRequested.connect(show)

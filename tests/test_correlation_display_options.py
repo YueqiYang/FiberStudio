@@ -53,7 +53,7 @@ def test_overview_normalize_palette_csv_and_project_state(view,app,tmp_path,monk
     state=p.snapshot();overview.normalize.setChecked(False);overview.palette.setCurrentIndex(0);p.restore(state);settle(app)
     assert overview.normalize.isChecked() and overview.snapshot()['normalization']=='maxabs' and overview.palette.currentData()=='blue_yellow'
     from pathlib import Path
-    out=Path(r'C:\Users\83598\Documents\Codex\2026-11-05\new-chat\work\correlation-options');out.mkdir(exist_ok=True);w.resize(1450,950);settle(app);w.grab().save(str(out/'overview.png'))
+    out=tmp_path;out.mkdir(exist_ok=True);w.resize(1450,950);settle(app);w.grab().save(str(out/'overview.png'))
     assert not errors,errors
 
 

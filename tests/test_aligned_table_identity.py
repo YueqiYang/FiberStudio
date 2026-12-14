@@ -72,3 +72,25 @@ def test_animal_summary_session_uses_only_participating_files(app):
     result=identity_first(pd.DataFrame([dict(animal='M01',condition='A',mean=1.)]),workspace)
     assert result.iloc[0]['session']=='Day A' and list(result.columns[:2])==['animal','session']
     files.close()
+
+
+def test_aligned_result_tables_show_original_filenames_not_internal_ids(view,app,tmp_path,monkeypatch):
+    w,pre,_,errors=view;result=aligned_result(pre)
+    for channel in result.channels.values():
+        for row in channel.metadata:
+            row['file']=str(tmp_path/('01_175_pretreat.csv' if row['event_number']==1 else '02_176_pretreat.csv'))
+            row['animal']='Male';row['session']='Acute Stress'
+    w.result=result;panel=w.aligned_workspace;panel.load_result(result)
+    expected=['01_175_pretreat.csv','02_176_pretreat.csv']
+    for record in panel.records:
+        row={c:0 for c in COLUMNS};row.update(file=Path(record['config'].path).stem,signal='test',note='')
+        record['statistics']=pd.DataFrame([row])
+    panel.statistics.render()
+    assert panel.statistics.frame.file.tolist()==expected
+    assert all(record['statistics'].iloc[0]['file'].startswith('Male_E') for record in panel.records)
+    panel.research.frames['region_summary']=pd.DataFrame([dict(file=panel.research.file_key(record),channel_A='A',channel_B='B',zero_lag_r=.8) for record in panel.records])
+    panel.research.tabs.setCurrentIndex(3);panel.research.refresh_results('region_summary')
+    assert panel.research.display_frame().file.tolist()==expected
+    output=tmp_path/'statistics.csv';monkeypatch.setattr(W.QFileDialog,'getSaveFileName',lambda *a,**k:(str(output),'CSV (*.csv)'))
+    panel.statistics.save_csv()
+    assert pd.read_csv(output).iloc[:,2].tolist()==expected and not errors

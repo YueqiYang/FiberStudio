@@ -17,7 +17,8 @@ def test_adapter_preserves_trials_channels_z_and_animal(view,app):
     window.mode.setCurrentIndex(window.mode.findData('trials'));window.result=result;panel=window.aligned_workspace;panel.load_result(result);window.tabs.setCurrentWidget(panel)
     panel.statistics.windows.item(0,1).setText('0');panel.statistics.windows.item(0,2).setText('2');panel.statistics.calculate();await_work(panel,app)
     assert not errors,errors
-    assert len(panel.statistics.frame)==4 and panel.statistics.frame.file.nunique()==2
+    assert len(panel.statistics.frame)==4 and panel.statistics.frame.file.nunique()==1
+    assert len({record['config'].path for record in panel.records})==2
     assert {m['animal'] for m in panel.research.metadata()}=={'M01'}
     panel.research.tabs.setCurrentIndex(2);assert window.active_cursor_manager() is panel.research.kinetic.canvas.cursors
     state=panel.snapshot();panel.restore(state);panel.load_result(result);assert len(panel.statistics.frame)==4

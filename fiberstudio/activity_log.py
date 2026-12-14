@@ -4,6 +4,15 @@ from datetime import datetime,timezone,timedelta
 from PyQt5 import QtCore,QtGui,QtWidgets as W
 
 ACTIONS={
+ 'skip':('跳过预处理步骤','Skip step'),'bypass':('跳过全部预处理','Bypass preprocessing'),
+ 'qc':('质量检查','Quality check'),'detect':('瞬变检测','Transient detection'),
+ 'manual':('手动添加峰','Add peak'),'remove':('删除峰','Remove peaks'),
+ 'video_link':('关联视频','Link video'),'video_change':('更换视频','Replace video'),
+ 'video_remove':('解除视频关联','Unlink video'),'apply':('视频时间同步','Video synchronization'),
+ 'add_event':('新增事件','Add event'),'delete_event':('删除事件','Delete events'),
+ 'mark':('视频打标','Video marking'),'load':('导入行为表','Import behavior'),
+ 'join':('行为联合分析','Behavior alignment'),'map':('空间均值热图','Spatial mean map'),
+ 'commit':('行为写入事件表','Import behavior events'),'export_trace':('导出分析表或报告','Export table or report'),
  'levels':('① Offset / Baseline 确认','① Offset / Baseline'),
  'bleach':('② 漂白矫正','② Bleaching correction'),
  'motion_only':('③ 运动矫正 / Ratio','③ Motion / Ratio'),

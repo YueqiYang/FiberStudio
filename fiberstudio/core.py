@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict, field
+from dataclasses import dataclass, asdict, field, replace
 from pathlib import Path
 import json
 import csv
@@ -26,6 +26,7 @@ class Settings:
     calculate_z: bool = False
     coverage: str = "available"
     gap_factor: float = 5.0
+    trial_batch: bool = False
 
 
 @dataclass
@@ -59,6 +60,10 @@ class ChannelResult:
     sem: np.ndarray
     sd: np.ndarray
     n: np.ndarray
+    source_label: str = ''
+
+    @property
+    def display_name(self):return self.source_label+' · '+self.name if self.source_label else self.name
 
 
 @dataclass
@@ -319,6 +324,20 @@ def analyze(sources, settings, progress=None):
     s = settings
     validate_settings(s)
     active = [x for x in sources if x.included]
+    if s.mode=='trials' and s.trial_batch:
+        channels={};warnings=[]
+        for i,source in enumerate(active):
+            if progress:progress(i,len(active),Path(source.path).name)
+            try:
+                result=analyze([source],replace(s,trial_batch=False))
+                for key,channel in result.channels.items():
+                    filename=Path(source.path).name
+                    channel.source_label=f'{i+1:02d}_{filename}' if sum(Path(item.path).name==filename for item in active)>1 else filename
+                    channels[f'{i+1:02d}_{Path(source.path).stem} · {key}']=channel
+                warnings.extend(result.warnings)
+            except ValueError as exc:warnings.append(Path(source.path).name+': '+str(exc))
+        if not channels:raise ValueError('; '.join(warnings) or 'Check files to analyze / 请勾选文件')
+        return Analysis(s,channels,warnings,[source.manifest() for source in active])
     if not active or (s.mode == "trials" and len(active) != 1):
         raise ValueError("Trial mode: select exactly one file; file mode: at least one / 单文件模式限选一个文件")
     # Anchor the regular grid at zero even if the requested bounds are not step multiples.

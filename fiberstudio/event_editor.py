@@ -99,13 +99,16 @@ def _add_event(pre,onset=None):
     dialog=EventDialog(pre,events,start,step,cursors,(float(time[0]),float(time[-1]),float(time[-1]+step)),pre.tx)
     if dialog.exec_()!=W.QDialog.Accepted:return
     event=dialog.value;events.append(event);excluded.add(event['event_id']);update_events(pre,events,excluded)
+    pre.log.add('pretreatment','add_event',dict(files=[pre.config().path],parameters=event))
 
 
 def _delete_event(pre):
     if pre.busy() or not pre.record():return
     rows={index.row() for index in pre.event_table.selectionModel().selectedRows()}
     if not rows:return
+    if not rows:return
     _,events,excluded=event_edit_context(pre);update_events(pre,[e for i,e in enumerate(events) if i not in rows],excluded)
+    pre.log.add('pretreatment','delete_event',dict(files=[pre.config().path],parameters=[events[i] for i in sorted(rows)]))
 
 
 def add_event(pre,onset=None):

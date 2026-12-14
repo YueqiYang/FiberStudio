@@ -72,5 +72,19 @@ def run_check(window, destination):
     window.analysis_done(result)
     window.wend.setValue(window.wend.value() + 1)
     assert window.result is None and not window.export_btn.isEnabled()
+    # Exercise the bundled decoder and numerical helpers in the frozen build.
+    import cv2
+    from . import trace_tools as tools
+    movie=destination/'probe.avi'
+    video=cv2.VideoWriter(str(movie),cv2.VideoWriter_fourcc(*'MJPG'),10,(160,100))
+    for i in range(10):video.write(np.full((100,160,3),i*20,np.uint8))
+    video.release()
+    cap=window.bench.capture(str(movie))
+    cap.set(1,5)
+    assert abs(cap.read()[1].mean()-100)<5
+    cap.release()
+    trace=np.array([0.,0.,1.,0.,0.])
+    assert tools.detect(np.arange(5.),trace,[(0,4)],method='Absolute',threshold=.5)[0][0]['time_s']==2
+    report['video']=cv2.__version__
     report["ok"] = True
     (destination / "selfcheck.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

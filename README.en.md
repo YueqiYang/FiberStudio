@@ -5,7 +5,7 @@
 **From raw fiber-photometry recordings to alignment, kinetics and channel relationships.**
 
 Windows desktop · Local data processing · English / 简体中文  
-**v0.6.17** · 2026-12-07 · Created by **Yueqi Yang & Codex**
+**v0.6.15** · 2026-11-25 · Created by **Yueqi Yang & Codex**
 
 ### Pretreatment actions and file scope
 
@@ -305,3 +305,15 @@ Created by **Yueqi Yang & Codex** · [中文说明](README.md) · [Changelog](CH
 Right-click one subplot and choose “Open in pop-out window”. Multiple subplot windows are supported. Close the window or restore from its placeholder context menu to keep local edits and synchronize shared X limits and cursors.
 
 Formally saved project JSON remains self-contained. Automatic recovery records share data blocks; include their sibling `_blobs` folder when backing them up.
+
+### Recording tools in 0.6.21
+
+QC reports show potential gaps, missing samples, flat runs and jumps. Select a row to locate the first occurrence. Flat runs alone do not establish saturation. Export reports to CSV or PDF.
+
+Drag on the Transients chart or enter start,end in seconds per line. Append a numeric event code for event-relative windows. Blank uses the whole recording. Separate reference or exclusion windows with semicolons. Defaults use the window mean and sample SD. Width is measured at half prominence. Export before switching pages, files or signals.
+
+Right-click a file to link local constant-frame-rate video. Enter increasing video seconds,trace seconds pairs, one per line. Apply anchors. The table shows original and added events, with video_s blank outside coverage. Space plays, arrows step, F6 marks a point and F7 starts or stops a state. Projects reference the video by path. Relink after moving.
+
+Behavior accepts BORIS start/stop tables, SimBA classification columns, three-header DeepLabCut CSV, SLEAP coordinate tables and generic CSV. Choose one coordinate pair and one behavior column. Enter FPS for zero-based frames or row numbers. Spatial maps show mean signal per occupied bin for regularly sampled data. Confirm before adding events. Original files remain unchanged.
+
+Latency can use independent upper and lower sample SD factors. The inclusive baseline uses seconds on the active trace. Fewer than two valid values or zero variance yields no SD-based latency.

@@ -7,6 +7,7 @@ import json
 
 import numpy as np
 import pandas as pd
+from .adaptive import AutoTable, FileHeight
 from PyQt5 import QtCore, QtWidgets as W
 from matplotlib.figure import Figure
 from matplotlib.widgets import SpanSelector
@@ -57,7 +58,10 @@ class PretreatWorker(QtCore.QThread):
             if self.isInterruptionRequested():
                 break
             try:
-                if stage=='normalize':
+                if stage=='bypass':
+                    from .pretreat_skip import bypass_preprocessing
+                    base,details=bypass_preprocessing(frame,config,previous_details,self.isInterruptionRequested)
+                elif stage=='normalize':
                     from .pretreat import calculate_normalized
                     base,details=calculate_normalized(previous_details[0],config,previous_details[1],selected)
                 elif stage in ('motion','motion_only'):
@@ -71,10 +75,13 @@ class PretreatWorker(QtCore.QThread):
                 else:
                     base,details=frame,copy.deepcopy(previous_details)
                     self.progress.emit(Path(config.path).name+" · curve processing")
-                if previous_details is None or stage in ('motion','motion_only','normalize','bleach'):config=config_from_dict(details["config"])
+                if previous_details is None or stage in ('motion','motion_only','normalize','bleach','bypass'):config=config_from_dict(details["config"])
                 result,curve_info=(base,{}) if stage=="bleach" else process_curves(base,config.curve)
                 details["config"]=asdict(config);details["curve_processing"]=curve_info
                 if frame.attrs.get("import_info"):details["import_info"]=frame.attrs["import_info"]
+                if stage!='bleach':
+                    from .trace_tools import qc_snapshot
+                    qc_snapshot(result,config,details)
                 successes.append((index,result,details,base))
             except InterruptedError:
                 break
@@ -188,6 +195,7 @@ class PretreatWorkspace(W.QWidget):
         self.file_panel=CollapsiblePanel(file_content,self.tx("实验模式与文件","Experiment mode and files"),scrollable=True)
         self.left_splitter=WorkspaceSplitter(QtCore.Qt.Vertical)
         self.left_splitter.addWidget(self.file_panel)
+        self.file_height=FileHeight(self.file_panel,self.files)
         ll=outer;ll.addWidget(self.left_splitter,1)
         self.side_tabs = W.QTabWidget()
         self.side_tabs.tabBar().setStyleSheet("QTabBar::tab { padding:8px 9px; margin-right:1px; } QTabBar QToolButton { background: #f0f1ee; border: 1px solid #d5d9d8; min-width: 24px; } QTabBar::scroller { width: 52px; }")
@@ -337,7 +345,7 @@ class PretreatWorkspace(W.QWidget):
         self.batch_settings = W.QWidget()
         bf = W.QFormLayout(self.batch_settings)
         bf.setRowWrapPolicy(W.QFormLayout.WrapLongRows);bf.setLabelAlignment(QtCore.Qt.AlignLeft|QtCore.Qt.AlignVCenter);bf.setFormAlignment(QtCore.Qt.AlignTop)
-        self.event_table=W.QTableWidget(0,8);self.event_table.setMinimumHeight(150)
+        self.event_table=AutoTable(0,8);self.event_table.setMinimumHeight(150)
         self.event_table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
         self.event_table.horizontalHeader().setSectionResizeMode(W.QHeaderView.Interactive)
         self.event_table.cellChanged.connect(self.event_selection_changed);bf.addRow(self.event_table)
@@ -399,6 +407,7 @@ class PretreatWorkspace(W.QWidget):
         self.export_button = self.button("导出预处理结果…","Export pretreated results…",self.export)
         self.offset_levels_button=self.levels_button
         self.cancel_buttons=[self.cancel_button]
+        self.skip_buttons=[]
         def action_page(area,action,cancel=None):
             page=W.QWidget();box=W.QVBoxLayout(page);box.setContentsMargins(0,0,0,0);box.setSpacing(4)
             action.setSizePolicy(W.QSizePolicy.Minimum,W.QSizePolicy.Fixed)
@@ -412,7 +421,10 @@ class PretreatWorkspace(W.QWidget):
             if cancel is not self.cancel_button:self.cancel_buttons.append(cancel)
             cancel.setEnabled(False)
             area=self.channel_scrolls[i];self.channel_stack.removeWidget(area)
-            self.channel_stack.insertWidget(i,action_page(area,action,cancel))
+            page=action_page(area,action,cancel)
+            skip=self.button('跳过…','Skip…',lambda checked=False,step=i:self.skip_preprocessing(step))
+            page.layout().insertWidget(page.layout().count()-1,skip);self.skip_buttons.append(skip)
+            self.channel_stack.insertWidget(i,page)
         self.channel_stack.setCurrentIndex(0)
         for i,action in ((3,self.normalize_button),(4,self.export_button)):
             area=self.side_tabs.widget(i);self.side_tabs.removeTab(i)
@@ -477,7 +489,7 @@ class PretreatWorkspace(W.QWidget):
         self.preview_plot_scroll=W.QScrollArea();self.preview_plot_scroll.setWidgetResizable(True);self.preview_plot_scroll.setFrameShape(W.QFrame.NoFrame)
         self.preview_plot_scroll.setWidget(self.plot_viewport);pl.addWidget(self.preview_plot_scroll,1)
         self.plot_viewport.dock_horizontal(pl)
-        self.table=W.QTableWidget();self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.table=AutoTable();self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
         from .multi_preview import MultiChannelPreview
         self.multi_preview=MultiChannelPreview(self)
         from .statistics_ui import StatisticsPanel
@@ -510,6 +522,7 @@ class PretreatWorkspace(W.QWidget):
         self.draw()
 
     def translate(self):
+        if hasattr(self,'bench'):self.bench.translate()
         self.log.retranslate()
         self.splitter.update_sidebar_toggle()
         self.fit_parameters.refresh()
@@ -612,12 +625,21 @@ class PretreatWorkspace(W.QWidget):
                 time,_=arrays(frame,config)
                 config.f0_window=[float(time[0]),min(float(time[-1]),float(time[0])+30.)]
                 config.channels=default_channels(frame,signals,time)
-                self.records.append(dict(frame=frame,config=config,result=None,details=None,status=""))
+                record=dict(frame=frame,config=config,result=None,details=None,status="")
                 identity=frame.attrs.get('file_identity')
+                metadata=None
                 if identity:
-                    name=self.research.file_key(self.records[-1])
-                    self.research.saved_metadata[name]=dict(file=name,condition='A',**identity)
-                item=W.QListWidgetItem(Path(path).name);item.setToolTip(config.path);item.setCheckState(QtCore.Qt.Checked);self.files.addItem(item)
+                    name=self.research.file_key(record)
+                    metadata=dict(condition='A');metadata.update(identity);metadata['file']=name
+                item=W.QListWidgetItem(Path(path).name);item.setToolTip(config.path);item.setCheckState(QtCore.Qt.Checked)
+                blocker=QtCore.QSignalBlocker(self.files)
+                try:
+                    self.files.addItem(item)
+                    self.records.append(record)
+                    from .trace_tools import qc_snapshot,log_quality
+                    log_quality(self.log,config.path,qc_snapshot(frame,config))
+                    if metadata is not None:self.research.saved_metadata[name]=metadata
+                finally:del blocker
             except Exception as exc:errors.append(f"{Path(path).name}: {exc}")
         if self.records:
             self.files.setCurrentRow(len(self.records)-1);self.file_panel.set_expanded(False)
@@ -627,7 +649,7 @@ class PretreatWorkspace(W.QWidget):
         if self.busy():return
         count=self.files.count()
         if not count:return
-        state=QtCore.Qt.Unchecked if all(self.files.item(i).checkState()==QtCore.Qt.Checked for i in range(count)) else QtCore.Qt.Checked
+        state=QtCore.Qt.Unchecked if all((self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked) for i in range(count)) else QtCore.Qt.Checked
         self.files.blockSignals(True)
         try:
             for index in range(count):self.files.item(index).setCheckState(state)
@@ -649,6 +671,7 @@ class PretreatWorkspace(W.QWidget):
         if not self.loading and 0<=index<len(self.records):self.files.setCurrentRow(index)
 
     def refresh_mapping_files(self):
+        if hasattr(self,'bench'):self.bench.defer()
         self.files_combo.blockSignals(True);self.files_combo.clear()
         for index,record in enumerate(self.records):
             path=record['config'].path;self.files_combo.addItem(Path(path).name,index);self.files_combo.setItemData(index,path,QtCore.Qt.ToolTipRole)
@@ -729,7 +752,6 @@ class PretreatWorkspace(W.QWidget):
             item.setCheckState(QtCore.Qt.Checked if self.config().excluded_events is None or row+1 in self.config().excluded_events else QtCore.Qt.Unchecked)
             self.event_table.setItem(row,0,item)
             for col,value in enumerate((row+1,event.get('label',''),event['code'],f"{event['time']:.6f}",'' if event.get('end_time') is None else f"{event['end_time']:.6f}",'' if event.get('duration_s') is None else f"{event['duration_s']:.6f}",self.tx('新建事件','New event') if event.get('created') else ''),1):self.event_table.setItem(row,col,W.QTableWidgetItem(str(value)))
-        for col,width in enumerate((42,34,130,45,95,95,95,90)):self.event_table.setColumnWidth(col,width)
         self.event_table.clearSelection();self.delete_event_button.setEnabled(False)
         self.event_table.blockSignals(False)
 
@@ -1180,7 +1202,7 @@ class PretreatWorkspace(W.QWidget):
         self.curves.commit_current()
         config=self.config()
         for i,record in enumerate(self.records):
-            if i==self.current or self.files.item(i).checkState()!=QtCore.Qt.Checked:continue
+            if i==self.current or not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
             old=record["config"];new=copy.deepcopy(config);new.path=old.path;new.sheet=old.sheet;new.import_options=copy.deepcopy(old.import_options)
             if new.time_col not in record["frame"] or (new.event_col and new.event_col not in record["frame"]):
                 self.host.message(Path(old.path).name+": "+self.tx("缺少同名Time／Events列，未复制。","Matching Time / Events columns missing; not copied."));continue
@@ -1195,7 +1217,7 @@ class PretreatWorkspace(W.QWidget):
         layout.addWidget(W.QLabel(self.tx('使用各通道自己的参数，作用于勾选文件中的同名通道。','Use each channel’s own settings in checked files.')))
         scope=NoWheelComboBox();scope.addItems([self.tx('仅当前通道','Current channel only'),self.tx('指定通道','Selected channels'),self.tx('全部通道','All channels')]);layout.addWidget(scope)
         choices=W.QListWidget();layout.addWidget(choices)
-        names=list(dict.fromkeys(c.name for i,r in enumerate(self.records) if self.files.item(i).checkState()==QtCore.Qt.Checked for c in r['config'].channels if c.enabled))
+        names=list(dict.fromkeys(c.name for i,r in enumerate(self.records) if (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked) for c in r['config'].channels if c.enabled))
         for name in names:
             item=W.QListWidgetItem(name);item.setCheckState(QtCore.Qt.Checked if name==self.channel().name else QtCore.Qt.Unchecked);choices.addItem(item)
         choices.setVisible(False);scope.currentIndexChanged.connect(lambda index:choices.setVisible(index==1))
@@ -1214,17 +1236,17 @@ class PretreatWorkspace(W.QWidget):
         buttons=W.QDialogButtonBox();layout.addWidget(buttons)
         select=buttons.addButton(self.tx('勾选并处理','Select and process'),W.QDialogButtonBox.ActionRole)
         checked=buttons.addButton(self.tx('仅处理其他已勾选文件','Process other checked files only'),W.QDialogButtonBox.ActionRole)
-        checked.setEnabled(any(self.files.item(i).checkState()==QtCore.Qt.Checked for i in range(self.files.count())))
+        checked.setEnabled(any((self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked) for i in range(self.files.count())))
         cancel=buttons.addButton(self.tx('取消','Cancel'),W.QDialogButtonBox.RejectRole);cancel.setDefault(True)
         select.clicked.connect(lambda:dialog.done(1));checked.clicked.connect(lambda:dialog.done(2));cancel.clicked.connect(dialog.reject)
         return {1:'select',2:'checked'}.get(dialog.exec_())
 
     def ensure_processing_file_scope(self):
         if self.busy() or not self.record():return False
-        if self.files.item(self.current).checkState()==QtCore.Qt.Checked:return True
+        if (self.files.item(self.current) is not None and self.files.item(self.current).checkState()==QtCore.Qt.Checked):return True
         choice=self.ask_unchecked_processing_file()
         if choice=='select':self.files.item(self.current).setCheckState(QtCore.Qt.Checked);return True
-        return choice=='checked' and any(self.files.item(i).checkState()==QtCore.Qt.Checked for i in range(self.files.count()))
+        return choice=='checked' and any((self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked) for i in range(self.files.count()))
 
     def confirm_levels(self):
         if not self.ensure_processing_file_scope() or (self.channel() and not self.apply_channel()):return
@@ -1233,7 +1255,7 @@ class PretreatWorkspace(W.QWidget):
         confirmed=[]
         try:
             for i,r in enumerate(self.records):
-                if self.files.item(i).checkState()!=QtCore.Qt.Checked:continue
+                if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
                 t,_=arrays(r["frame"],r["config"])
                 for c in processing_channels(r["config"]):
                     if c.name not in selected:continue
@@ -1243,12 +1265,64 @@ class PretreatWorkspace(W.QWidget):
                     confirmed.append(dict(file=r['config'].path,channel=c.name,offset=off,fitting_baseline=base,offset_window=c.offset.window if c.offset.method=='mean' else None,baseline_window=c.baseline.window if c.baseline.method=='mean' else None))
                     if base<=off:raise ValueError(c.name+": Baseline must exceed Offset / Baseline须大于Offset")
             for i,r in enumerate(self.records):
-                if self.files.item(i).checkState()==QtCore.Qt.Checked:
+                if (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):
                     for c in processing_channels(r["config"]):
                         if c.name in selected:c.levels_confirmed=True
-            self.log.add('pretreatment','levels',dict(files=[r['config'].path for i,r in enumerate(self.records) if self.files.item(i).checkState()==QtCore.Qt.Checked],channels=selected,parameters=confirmed))
+            self.log.add('pretreatment','levels',dict(files=[r['config'].path for i,r in enumerate(self.records) if (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked)],channels=selected,parameters=confirmed))
             self.draw();self.host.status.setText(self.tx("基线已确认，可执行漂白矫正。","Levels confirmed; bleaching correction is ready."))
         except Exception as exc:self.host.message(str(exc))
+
+    def ask_skip_mode(self):
+        box=W.QMessageBox(self);box.setWindowTitle(self.tx('跳过预处理','Skip preprocessing'))
+        box.setText(self.tx('选择跳过范围。操作仅应用于勾选文件。','Choose what to skip. Only checked files are affected.'))
+        current=box.addButton(self.tx('跳过当前步骤','Skip current step'),W.QMessageBox.ActionRole)
+        all_steps=box.addButton(self.tx('跳过全部预处理','Skip all preprocessing'),W.QMessageBox.ActionRole)
+        cancel=box.addButton(self.tx('取消','Cancel'),W.QMessageBox.RejectRole);box.setDefaultButton(cancel);box.exec_()
+        return 'all' if box.clickedButton() is all_steps else 'current' if box.clickedButton() is current else None
+
+    def ask_bypass_kind(self,records):
+        from .pretreat_skip import recognized_input
+        if all(recognized_input(r['frame'],r['config']) for r in records):return 'auto'
+        dialog=W.QDialog(self);dialog.setWindowTitle(self.tx('输入信号类型','Input signal type'));layout=W.QVBoxLayout(dialog)
+        label=WrappingLabel(self.tx('选择文件中现有信号的类型，保留数值，不再计算归一化。','Choose the existing signal type. Values are preserved without normalization.'));label.setWordWrap(True);layout.addWidget(label)
+        kind=self.combo([('已处理荧光值','Processed fluorescence','processed'),('ΔF/F0','ΔF/F0','dff'),('ΔR/R0','ΔR/R0','ratio'),('Z-score','Z-score','z')]);layout.addWidget(kind)
+        buttons=W.QDialogButtonBox(W.QDialogButtonBox.Ok|W.QDialogButtonBox.Cancel);buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);layout.addWidget(buttons)
+        return kind.currentData() if dialog.exec_()==W.QDialog.Accepted else None
+
+    def skip_preprocessing(self,step):
+        if not self.ensure_processing_file_scope():return
+        mode=self.ask_skip_mode()
+        if mode is None:return
+        records=[(i,r) for i,r in enumerate(self.records) if self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked]
+        if mode=='all':
+            kind=self.ask_bypass_kind([r for _,r in records])
+            if kind is None:return
+            self.start_worker([(i,r['frame'],copy.deepcopy(r['config']),kind,'bypass') for i,r in records]);return
+        selected=self.choose_stage_channels()
+        if not selected:return
+        jobs=[]
+        for i,r in records:
+            config=copy.deepcopy(r['config']);names=[c.name for c in processing_channels(config) if c.name in selected]
+            if not names:continue
+            if step==1 and not all(c.levels_confirmed for c in processing_channels(config) if c.name in names):self.host.message(self.tx('请先确认或跳过背景扣除。','Confirm or skip background subtraction first.'));return
+            if step==2 and r.get('bleach_result') is None:self.host.message(self.tx('请先执行或跳过漂白矫正。','Apply or skip bleaching correction first.'));return
+            for channel in processing_channels(config):
+                if channel.name not in names:continue
+                if step==0:
+                    channel.offset=Level(value=0.);channel.levels_confirmed=True
+                    raw=pd.to_numeric(r['frame'][channel.name],errors='coerce').to_numpy(float) if channel.name in r['frame'] else np.array([]);finite=raw[np.isfinite(raw)]
+                    baseline=float(np.median(finite)) if len(finite) else 1.
+                    channel.baseline=Level(value=baseline if baseline>0 else 1.)
+                elif step==1:channel.model='none';channel.fixed_parameters={}
+                else:channel.motion='none'
+            if step==0:
+                r.update(config=config,result=None,base_result=None,details=None,bleach_result=None,bleach_details=None,motion_result=None,motion_details=None,statistics=None)
+            else:
+                previous=(r['motion_result'],r['motion_details']) if step==2 and r.get('motion_result') is not None else (r['bleach_result'],r['bleach_details']) if r.get('bleach_result') is not None else None
+                jobs.append((i,r['frame'],config,previous,'motion_only' if step==2 else 'bleach',names))
+        self.log.add('pretreatment','skip',dict(step=['levels','bleach','motion'][step],files=[r['config'].path for _,r in records],channels=selected))
+        if jobs:self.start_worker(jobs)
+        else:self.select_file(self.current);self.statistics.render();self.channel_tabs.setCurrentIndex(1)
 
     def run_bleach(self):
         if not self.ensure_processing_file_scope() or (self.channel() and not self.apply_channel()):return
@@ -1256,7 +1330,7 @@ class PretreatWorkspace(W.QWidget):
         if not selected:return
         jobs=[]
         for i,r in enumerate(self.records):
-            if self.files.item(i).checkState()!=QtCore.Qt.Checked:continue
+            if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
             names=[c.name for c in processing_channels(r['config']) if c.name in selected]
             if not names:continue
             if not all(c.levels_confirmed for c in processing_channels(r["config"]) if c.name in names):
@@ -1271,7 +1345,7 @@ class PretreatWorkspace(W.QWidget):
         if not selected:return
         self.curves.commit_current();jobs=[]
         for i,r in enumerate(self.records):
-            if self.files.item(i).checkState()!=QtCore.Qt.Checked:continue
+            if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
             names=[c.name for c in processing_channels(r['config']) if c.name in selected]
             if not names:continue
             if r.get("bleach_result") is None:
@@ -1282,11 +1356,13 @@ class PretreatWorkspace(W.QWidget):
 
     def run_normalization(self):
         if not self.ensure_processing_file_scope() or (self.channel() and not self.apply_channel()):return
+        if any(r['config'].import_options.get('bypass_normalized') for i,r in enumerate(self.records) if self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):
+            self.host.message(self.tx('跳过预处理时已保留输入的归一化指标，请直接预览、分析或导出，避免重复归一化。','Normalized input was preserved when preprocessing was skipped. Preview, analyze or export it directly to avoid repeated normalization.'));return
         selected=self.choose_stage_channels()
         if not selected:return
         self.curves.commit_current();jobs=[]
         for i,r in enumerate(self.records):
-            if self.files.item(i).checkState()!=QtCore.Qt.Checked:continue
+            if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
             names=[c.name for c in processing_channels(r['config']) if c.name in selected]
             if not names:continue
             if not (r['config'].normalize or r['config'].zscore):
@@ -1302,16 +1378,16 @@ class PretreatWorkspace(W.QWidget):
         if self.channel() and not self.apply_channel():return
         self.curves.commit_current()
         for i,r in enumerate(self.records):
-            if self.files.item(i).checkState()!=QtCore.Qt.Checked:continue
+            if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
             for c in r["config"].channels:c.levels_confirmed=True
-        jobs=[(i,r["frame"],copy.deepcopy(r["config"]),None) for i,r in enumerate(self.records) if self.files.item(i).checkState()==QtCore.Qt.Checked]
+        jobs=[(i,r["frame"],copy.deepcopy(r["config"]),None) for i,r in enumerate(self.records) if (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked)]
         self.start_worker(jobs)
 
     def run_curves(self,values):
         if not self.ensure_processing_file_scope() or (self.channel() and not self.apply_channel()):return
         jobs=[]
         for i,record in enumerate(self.records):
-            if self.files.item(i).checkState()!=QtCore.Qt.Checked:continue
+            if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
             if record.get("base_result") is None or record.get("details") is None:
                 raise ValueError(Path(record["config"].path).name+": "+self.tx("请先运行预处理。","Run pretreatment first."))
             record["config"].curve=copy.deepcopy(values)
@@ -1342,6 +1418,7 @@ class PretreatWorkspace(W.QWidget):
         self.levels_button.setEnabled(False);self.motion_button.setEnabled(False);self.normalize_button.setEnabled(False)
         self.run_button.setEnabled(False);self.export_button.setEnabled(False);self.cancel_button.setEnabled(True)
         for button in self.cancel_buttons:button.setEnabled(True)
+        for button in self.skip_buttons:button.setEnabled(False)
         self.worker.progress.connect(self.host.status.setText);self.worker.completed.connect(self.finished)
         self.worker.start()
 
@@ -1351,15 +1428,23 @@ class PretreatWorkspace(W.QWidget):
             job=next((job for job in getattr(self.worker,'jobs',[]) if job[0]==index),None)
             curves_only=getattr(self.worker,'curves_only',False)
             stage=job[4] if job is not None and len(job)>4 else details.get('stage','pretreat')
-            action='curves' if curves_only else stage if stage in ('bleach','motion_only','normalize') else 'pretreat'
+            action='curves' if curves_only else stage if stage in ('bleach','motion_only','normalize','bypass') else 'pretreat'
             self.log.add('curves' if curves_only else 'pretreatment',action,dict(files=[record['config'].path],channels=job[5] if job is not None and len(job)>5 else [c.name for c in record['config'].channels if c.enabled],parameters=details.get('curve_processing',{}) if curves_only else details['config'],result={'rows':len(result)},warnings=details.get('warnings',[])))
             record["config"]=config_from_dict(details["config"])
+            if details.get('input_aliases'):
+                frame_copy=record['frame'].copy()
+                for name,source in details['input_aliases'].items():frame_copy[name]=record['frame'][source].to_numpy()
+                record['frame']=frame_copy
+                record.update(motion_result=None,motion_details=None)
             derived=[c for c in record["config"].channels if c.derived_from]
             if derived:
                 frame_copy=record["frame"].copy()
                 for c in derived:
                     if c.name+" | raw" in base:frame_copy[c.name]=base[c.name+" | raw"].to_numpy()
                 record["frame"]=frame_copy
+            if details.get("stage")!='bleach':
+                from .trace_tools import log_quality
+                log_quality(self.log,record['config'].path,result.attrs.get('trace_quality'))
             if details.get("stage")=="bleach":
                 record.update(motion_result=None,motion_details=None)
                 record.update(bleach_result=base,bleach_details=details,result=None,base_result=None,details=None,statistics=None,status="")
@@ -1388,8 +1473,14 @@ class PretreatWorkspace(W.QWidget):
         self.levels_button.setEnabled(True);self.motion_button.setEnabled(True);self.normalize_button.setEnabled(True)
         self.run_button.setEnabled(True);self.export_button.setEnabled(True);self.cancel_button.setEnabled(False)
         for button in self.cancel_buttons:button.setEnabled(False)
+        for button in self.skip_buttons:button.setEnabled(True)
         self.select_file(self.current)
-        self.tabs.setCurrentWidget(self.multi_preview if self.worker.curves_only else self.preview)
+        bypass=any(item[2].get('stage')=='bypass' for item in successes)
+        if bypass:
+            result=self.record().get('result') if self.record() else None
+            metric='dff' if result is not None and any(c.endswith((' | dF_F0',' | dR_R0')) for c in result) else 'z' if result is not None and any(c.endswith(' | zscore') for c in result) else 'processed'
+            self.multi_preview.metric.setCurrentIndex(self.multi_preview.metric.findData(metric))
+        self.tabs.setCurrentWidget(self.multi_preview if self.worker.curves_only or bypass else self.preview)
         if self.worker.curves_only:
             step_message=self.tx("曲线加工完成","Curve processing complete")
         else:
@@ -1402,8 +1493,8 @@ class PretreatWorkspace(W.QWidget):
             for index,frame in restored.items():
                 if index<len(self.records) and self.records[index]["result"] is not None:self.records[index]["statistics"]=frame
             self._restored_statistics=None;self._statistics_recompute=False;self.statistics.render()
-        if getattr(self,"_statistics_recompute",False) and not failures and all(r["result"] is not None for i,r in enumerate(self.records) if self.files.item(i).checkState()==QtCore.Qt.Checked):
-            QtCore.QTimer.singleShot(50,lambda:self.statistics.calculate(quiet=True))
+        if getattr(self,"_statistics_recompute",False) and not failures and all(r["result"] is not None for i,r in enumerate(self.records) if (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked)):
+            QtCore.QTimer.singleShot(50,lambda:self.statistics.calculate(quiet=True,smoothing=self.statistics.smoothing))
         self._pending=False
         channel_errors=[Path(self.records[index]['config'].path).name+' · '+name+': '+error for index,_,details,_ in successes for name,error in details.get('channel_errors',{}).items()]
         if channel_errors:
@@ -1542,7 +1633,7 @@ class PretreatWorkspace(W.QWidget):
         if commit and self.host.mode.currentData()=="pretreat" and not self.busy():
             if self.channel() and not self.apply_channel():raise ValueError("Invalid pending channel settings / 通道设置无效")
             self.curves.commit_current()
-        return dict(activity_log=self.log.snapshot(),records=[dict(stage=(r.get('details') or {}).get('stage','motion') if r["result"] is not None else ('motion_only' if r.get('motion_result') is not None else "bleach" if r.get("bleach_result") is not None else "raw"),config=asdict(r["config"]),checked=self.files.item(i).checkState()==QtCore.Qt.Checked,
+        return dict(activity_log=self.log.snapshot(),records=[dict(stage=(r.get('details') or {}).get('stage','motion') if r["result"] is not None else ('motion_only' if r.get('motion_result') is not None else "bleach" if r.get("bleach_result") is not None else "raw"),config=asdict(r["config"]),checked=(self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked),
                               computed={key:pack(r.get(key)) for key in ("frame","result","base_result","bleach_result","motion_result","details","bleach_details","motion_details")},statistics=__import__("json").loads(r["statistics"].to_json(orient="records",double_precision=15)) if r.get("statistics") is not None else None) for i,r in enumerate(self.records)],
                     channel_tab=self.channel_tabs.currentIndex(),channel_tabs_layout='combined_offset',ctrl_level_target=self.ctrl_level_target.currentData(),research=self.research.snapshot(),preview_visibility={key:action.isChecked() for key,action in self.preview_visibility.items()},preview_time_unit=self.preview_unit.currentText(),cursors=self.canvas.cursors.snapshot(),multi_preview=self.multi_preview.snapshot(),statistics_settings=self.statistics.snapshot(),current=self.current,export_unit=self.export_unit.currentText(),save_csv=self.save_csv.isChecked(),
                     export_selection=self.export_options.snapshot(),save_stages=self.save_stages.isChecked(),save_images=self.save_images.isChecked(),save_records=self.save_records.isChecked(),
@@ -1620,7 +1711,7 @@ class PretreatWorkspace(W.QWidget):
         files=W.QListWidget();layout.addWidget(files,1)
         for i,record in enumerate(self.records):
             path=record['config'].path;item=W.QListWidgetItem(Path(path).name,files);item.setToolTip(path)
-            item.setCheckState(QtCore.Qt.Checked if self.files.item(i).checkState()==QtCore.Qt.Checked else QtCore.Qt.Unchecked)
+            item.setCheckState(QtCore.Qt.Checked if (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked) else QtCore.Qt.Unchecked)
         all_files.toggled.connect(lambda checked:[files.item(i).setCheckState(QtCore.Qt.Checked if checked else QtCore.Qt.Unchecked) for i in range(files.count())])
         buttons=W.QDialogButtonBox(W.QDialogButtonBox.Ok|W.QDialogButtonBox.Cancel);layout.addWidget(buttons)
         buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject)

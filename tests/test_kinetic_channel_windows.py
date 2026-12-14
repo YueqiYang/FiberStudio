@@ -1,9 +1,59 @@
+import copy
+import pytest
 import numpy as np
 import pandas as pd
-from PyQt5 import QtWidgets as W
+from PyQt5 import QtWidgets as W,QtCore
 from matplotlib.backend_bases import MouseEvent
 from fiberstudio.kinetics import kinetics
 from test_multi_preview import view,app,settle,await_work
+
+
+@pytest.mark.parametrize('scope',['current_selected','checked_selected','checked_all'])
+def test_apply_menu_scopes(view,app,scope):
+    _,pre,_,errors=view;k=pre.research.kinetic
+    record=copy.deepcopy(pre.records[0]);record['config'].path+='-second'
+    pre.records.append(record);item=W.QListWidgetItem('second');item.setCheckState(QtCore.Qt.Checked);pre.files.addItem(item)
+    k.refresh();k.all.setChecked(False);k.channels.item(0).setCheckState(QtCore.Qt.Checked)
+    k.preview_analysis.setCurrentIndex(k.preview_analysis.findData('latency'))
+    selected=k.preview.itemText(0);other=k.channels.item(1).text()
+    k.windows.item(0,1).setText('7');k.windows.item(0,2).setText('17')
+    actions=k.apply_windows_menu.actions()
+    assert [a.text() for a in actions]==['当前文件所选通道','勾选文件所选通道','勾选文件全部通道']
+    # Current-file action must work even if the current file is unchecked.
+    pre.files.item(0).setCheckState(QtCore.Qt.Unchecked)
+    next(a for a in actions if a.data()==scope).trigger()
+    second=record['config'].path;first=pre.records[0]['config'].path
+    assert k.analysis_windows(second,selected)['latency'][0]['start']==(0 if scope=='current_selected' else 7)
+    assert k.analysis_windows(second,other)['latency'][0]['start']==(7 if scope=='checked_all' else 0)
+    assert k.analysis_windows(first,other)['latency'][0]['start']==0
+    assert k.analysis_windows(second,selected)['exponential'][0]['start']==0
+    assert not errors
+
+
+def test_apply_windows_to_checked_files_and_all_their_channels(view,app):
+    _,pre,_,errors=view;k=pre.research.kinetic
+    original=pre.records[0]
+    for number in (2,3):
+        record=copy.deepcopy(original);record['config'].path+=str(number)
+        if number==2:
+            record['result']=record['result'].rename(columns=lambda c:c.replace('CH1-470','Other'))
+            for channel in record['config'].channels:
+                if channel.name=='CH1-470':channel.name='Other'
+        pre.records.append(record)
+        item=W.QListWidgetItem(str(number));item.setCheckState(QtCore.Qt.Checked if number==2 else QtCore.Qt.Unchecked);pre.files.addItem(item)
+    k.refresh();k.preview_analysis.setCurrentIndex(k.preview_analysis.findData('latency'))
+    k.windows.item(0,1).setText('4');k.windows.item(0,2).setText('14')
+    k.copy_windows_to_selected('checked_all')
+    assert k.analysis_windows(pre.records[1]['config'].path,'Other')['latency'][0]['start']==4
+    assert k.analysis_windows(pre.records[1]['config'].path,'Other')['levels'][0]['start']==0
+    assert pre.records[2]['config'].path not in k.channel_windows
+    k.transition.setChecked(False);k.tau.setChecked(False);k.threshold.setValue(.001)
+    k.calculate();await_work(pre,app)
+    assert not errors
+    rows=k.summary[k.summary.file==pre.records[1]['config'].path]
+    assert not rows.empty and (rows.start_s==4).all()
+    assert any('Other' in signal for signal in rows.signal)
+    assert set(k.summary.file)=={r['config'].path for r in pre.records[:2]}
 
 
 def test_channel_specific_core_windows_and_optional_transition():

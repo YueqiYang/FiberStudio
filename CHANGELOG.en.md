@@ -1,5 +1,48 @@
 # Release notes
 
+## 0.6.22 · 2026-12-13
+
+- Wrapped the cross-correlation prompt to prevent layout failures in narrow windows.
+
+- File lists adapt to the number of files. Table columns fit their headers and data, and keep manual widths when refreshed.
+
+- Set minimum transient prominence independently in signal units, sample SD or 1.4826 × MAD. View and export the applied minimum.
+- Automatic import and processed QC, channel summaries and grouped issue timestamps. Added multi-trace previews, plot controls and table copying.
+- Logs appear last and cover video, event edits and analysis. Click the disabled video tab to link a video. Hover event labels for timing or right-click for details.
+
+## 0.6.21 · 2026-12-13
+
+- Added QC, interval transient detection, linked video playback with event marking and behavior table alignment. Video stays disabled until linked.
+- Latency supports a baseline window and independent upper and lower SD multipliers.
+
+- Empty projects close without a save prompt and reuse their window when opening another project. Nonempty projects remain open independently.
+- Added interval statistics after smoothing, sharing curve-processing smoothing controls. Only a copy is smoothed; source values, events and timestamps remain unchanged. Parameters and result notes are retained.
+- Added current-step and full-preprocessing skip actions. Full skipping opens multi-channel preview and preserves existing ΔF/F0, ΔR/R0 and Z-score without repeated normalization.
+- Added batch operation for independent single-file trials. Align checked files separately; choose current or checked files for aligned statistics, kinetics, condition comparisons and region analyses.
+
+## 0.6.20 - 2026-12-12
+
+- Added an optional absolute-Y final reference, overriding the low level for falling signals or high level for rising signals. t50 remains measurable when the half-amplitude level is crossed even if the final reference is never reached.
+
+- Falling t50 now starts at the selected window's peak and searches for the half-amplitude crossing after that peak. Corrected the falling 100% start marker; results include peak time and t50 origin.
+
+- Kinetic “Apply to” now offers selected channels in the current file, selected channels in checked files, or all channels in checked files.
+
+- Apply kinetic windows to selected channels across all checked files. All-channel mode includes channels unique to other files and only replaces windows for the active analysis type.
+
+- Latency thresholds now use the selected ΔF/F0, ΔR/R0 or Z-score signal directly. Z-score is no longer required. Results record the threshold and signal used.
+
+## 0.6.18 - 2026-12-12
+
+- Fixed reimporting processed CSV files with identity metadata failing on a duplicate condition field and leaving an incomplete file list. Missing file-list entries no longer break project snapshots, closing, or analysis refreshes.
+
+- Enable Offset, Baseline and bleaching interval editing in raw-fluorescence subplot windows, including selection, edge/whole-interval dragging, Ctrl-drag additions and Delete removal. Synchronize the originating file/channel and sidebar while preserving the popup view.
+
+- Open Project and Recent Projects always open an independent window, retaining the original project's data and unsaved changes whether or not it has previously been saved.
+
+- Toggle aligned individual traces, mean and SEM through layer visibility, preserving X/Y limits, axis scales, edited colors and navigation history without rebuilding the heatmap.
+- Show original source filenames in aligned-analysis tables and exports while retaining internal identifiers for data association.
+
 ## 0.6.17 · 2026-12-07
 
 - Transfer only signal tables into trial or multi-file analysis instead of importing `_events.csv` attachments as signal data. Folder imports recognize generated event sidecars with matching metadata, while preserving manual event records through signal metadata.

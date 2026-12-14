@@ -6,12 +6,14 @@ COLORS={'offset':'#bf963c','baseline':'#5483ad','fit':'#72977c'}
 
 
 class IntervalEditor:
-    def __init__(self,workspace):
+    def __init__(self,workspace,sidebar_gestures=True):
         self.workspace=workspace;self.canvas=workspace.canvas;self.regions=[];self.active=None;self.scope=None;self.drag=None;self.handles=[];self.ax=None
+        self.canvas.interval_editor=self
         for name,callback in (('button_press_event',self.press),('motion_notify_event',self.motion),('button_release_event',self.release)):
             self.canvas.mpl_connect(name,callback)
         self.gestures=IntervalGestures(self)
-        self.canvas.installEventFilter(self.gestures);workspace.fit_list.installEventFilter(self.gestures)
+        self.canvas.installEventFilter(self.gestures)
+        if sidebar_gestures:workspace.fit_list.installEventFilter(self.gestures)
         self.canvas.setFocusPolicy(QtCore.Qt.StrongFocus)
     def clear(self,scope):
         if self.drag is not None:self.cancel_drag()
@@ -25,6 +27,7 @@ class IntervalEditor:
         if key!='fit':y=1.035
         text=ax.text((start+end)/2,y,label,transform=ax.get_xaxis_transform(),ha='center',va='bottom' if key!='fit' else 'top',fontsize=8,
             color=COLORS[key],bbox=dict(facecolor='white',edgecolor=COLORS[key],alpha=.9,boxstyle='round,pad=.18'),clip_on=key=='fit',in_layout=True,zorder=8)
+        patch.set_gid('processing-interval');text.set_gid('processing-interval-label')
         item=dict(key=key,index=index,start=start,end=end,patch=patch,text=text)
         if key!='fit':
             def update_visibility(axis):
@@ -65,6 +68,7 @@ class IntervalEditor:
             try:handle.remove()
             except ValueError:pass
         self.handles=[self.ax.axvline(x,color=COLORS[item['key']],lw=1.6,zorder=9) for x in (item['start'],item['end'])]
+        for handle in self.handles:handle.set_gid('processing-interval-handle')
         item['patch'].set_alpha(.24)
     def pick(self,event):
         for item in reversed(self.regions):

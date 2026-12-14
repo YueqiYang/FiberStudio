@@ -95,24 +95,31 @@ def apply_plot_font(fig, size=10):
         text.set_fontsize(text.get_fontsize() * scale)
 
 
-def draw_mean_axis(ax, c, lang="zh", unit="s", individuals=True, show_mean=True, show_sem=True, mean_color=None, sem_color=None,mean_alpha=None,sem_alpha=.13):
+def draw_mean_axis(ax, c, lang="zh", unit="s", individuals=True, show_mean=True, show_sem=True, mean_color=None, sem_color=None,mean_alpha=None,sem_alpha=.13,prepare_layers=False):
     from .core import preview_color
     channel_color=preview_color(None,c.name) or ACCENT
     mean_color=channel_color if mean_color is None else mean_color
     sem_color=channel_color if sem_color is None else sem_color
     factor = {"ms": .001, "s": 1, "min": 60, "h": 3600,"hh:mm:ss":1}[unit]
     x = c.time / factor
-    if individuals:
+    if individuals or prepare_layers:
         for row in c.matrix:
-            ax.plot(x, row, color="#a9b3bd", lw=.65, alpha=.40, rasterized=True)
-    if show_mean:
+            line=ax.plot(x, row, color="#a9b3bd", lw=.65, alpha=.40, rasterized=True,visible=individuals)[0];line.set_gid('alignment-individual')
+    if show_mean or prepare_layers:
         line=ax.plot(x, c.mean, color=mean_color, alpha=mean_alpha,lw=1.8, label='均值' if lang=='zh' else 'Mean')[0];line.set_gid('alignment-mean');line._fiber_style_baseline=(mean_color,1. if mean_alpha is None else mean_alpha)
-    if show_sem:
+        line.set_visible(show_mean)
+    if show_sem or prepare_layers:
         band=ax.fill_between(x, c.mean - c.sem, c.mean + c.sem, color=sem_color, alpha=sem_alpha, lw=0,label='± SEM');band.set_gid('alignment-sem');band._fiber_style_baseline=(sem_color,sem_alpha)
+        band.set_visible(show_sem)
+    if prepare_layers:
+        ax.relim(visible_only=True)
+        if show_sem:
+            for values in (c.mean-c.sem,c.mean+c.sem):ax.update_datalim(np.column_stack((x,values)))
+        ax.autoscale_view()
     ax.axvline(0, color="#9c8d80", ls=(0, (3, 4)), lw=.8)
     ax.set_ylabel(r"$\Delta F/F_0$" if c.metric == "dff" else "z-score", color=INK)
-    ax.set_title(f"{c.name}    /    n = {len(c.labels)}", loc="left", color=INK, fontsize=11, pad=16)
-    if show_mean or show_sem:draggable_legend(ax,frameon=False, loc="upper right", fontsize=9)
+    ax.set_title(f"{c.display_name}    /    n = {len(c.labels)}", loc="left", color=INK, fontsize=11, pad=16)
+    if show_mean or show_sem or prepare_layers:draggable_legend(ax,frameon=False, loc="upper right", fontsize=9)
     ax.set_xlabel(f"Time ({unit})")
     style_axis(ax)
 
@@ -154,7 +161,7 @@ def draw_heat_axis(fig, ax, c, lang="zh", unit="s", cmap="RdBu_r", limits=None, 
     ax.set_yticks(positions + 1, [names[i] for i in positions], fontsize=8)
     ax.set_xlabel(f"Time ({unit})")
     ax.set_ylabel(tr("row", lang))
-    ax.set_title(c.name, loc="left", color=INK, fontsize=11, pad=16)
+    ax.set_title(c.display_name, loc="left", color=INK, fontsize=11, pad=16)
     for spine in ax.spines.values():
         spine.set_visible(False)
     cb = fig.colorbar(img, ax=ax, pad=.025)
@@ -177,7 +184,7 @@ def panel_shape(count):
 
 
 def result_panels(channels, figure, kind="mean", lang="zh", unit="s", individuals=True,
-                  font_size=10, cmap="slate", limits=None, row_mode=None,show_mean=True,show_sem=True,styles=None):
+                  font_size=10, cmap="slate", limits=None, row_mode=None,show_mean=True,show_sem=True,styles=None,prepare_layers=False):
     figure.clear()
     figure.set_layout_engine("constrained")
     rows, columns = len(channels), 1
@@ -186,11 +193,25 @@ def result_panels(channels, figure, kind="mean", lang="zh", unit="s", individual
         ax = figure.add_subplot(grid[i // columns, i % columns])
         ax._channel_key = key
         if kind == "mean":
-            draw_mean_axis(ax, c, lang, unit, individuals,show_mean,show_sem,**(styles or {}).get(key,{}))
+            draw_mean_axis(ax, c, lang, unit, individuals,show_mean,show_sem,prepare_layers=prepare_layers,**(styles or {}).get(key,{}))
         else:
             draw_heat_axis(figure, ax, c, lang, unit, cmap, limits, row_mode)
     apply_plot_font(figure, font_size)
     return figure
+
+
+def mean_layer_visibility(figure,individuals,show_mean,show_sem):
+    states={'alignment-individual':individuals,'alignment-mean':show_mean,'alignment-sem':show_sem}
+    for ax in figure.axes:
+        for artist in list(ax.lines)+list(ax.collections):
+            if artist.get_gid() in states:artist.set_visible(states[artist.get_gid()])
+        legend=ax.get_legend()
+        if legend is None:continue
+        handles,labels=ax.get_legend_handles_labels();lookup=dict(zip(labels,handles))
+        sources=getattr(legend,'_fiber_sources',[lookup.get(text.get_text()) for text in legend.get_texts()])
+        for proxy,text,source in zip(legend.legend_handles,legend.get_texts(),sources):
+            visible=source is not None and source.get_visible();proxy.set_visible(visible);text.set_visible(visible)
+        legend.set_visible(show_mean or show_sem)
 
 
 def reduce_trace(time, values, limit=30000):

@@ -40,6 +40,7 @@ def test_sidebar_forms_reflow_and_tabs_stay_frozen(view,app,lang):
 
 
 @pytest.mark.parametrize('lang',['zh','en'])
+@pytest.mark.filterwarnings("error:constrained_layout not applied")
 def test_aligned_selection_collapses_and_controls_have_room(view,app,lang):
     window,pre,_,errors=view;result=aligned_result(pre)
     window.language.setCurrentIndex(window.language.findData(lang))
