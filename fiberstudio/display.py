@@ -267,6 +267,40 @@ class WrappingLabel(W.QLabel):
         if event.type() in (QtCore.QEvent.FontChange,QtCore.QEvent.StyleChange):self.sync_text_height()
 
 
+class FormulaLabel(WrappingLabel):
+    """Use the same fallback wrapping for measuring and drawing long expressions."""
+    def __init__(self):
+        super().__init__()
+        self.setTextFormat(QtCore.Qt.PlainText)
+        self.setSizePolicy(W.QSizePolicy.Ignored,W.QSizePolicy.Fixed)
+        self.setWordWrap(True)
+
+    def text_document(self):
+        doc=QtGui.QTextDocument()
+        doc.setDocumentMargin(0)
+        doc.setDefaultFont(self.font())
+        option=doc.defaultTextOption()
+        option.setWrapMode(QtGui.QTextOption.WrapAtWordBoundaryOrAnywhere)
+        doc.setDefaultTextOption(option)
+        doc.setPlainText(self.text())
+        doc.setTextWidth(max(1,self.contentsRect().width()))
+        return doc
+
+    def sync_text_height(self):
+        height=int(self.text_document().size().height()+.99)
+        if self.minimumHeight()!=height:
+            self.setFixedHeight(height)
+
+    def paintEvent(self,event):
+        painter=QtGui.QPainter(self)
+        painter.translate(self.contentsRect().topLeft())
+        context=QtGui.QAbstractTextDocumentLayout.PaintContext()
+        context.palette=self.palette()
+        context.palette.setColor(QtGui.QPalette.Text,self.palette().windowText().color())
+        doc=self.text_document()
+        doc.documentLayout().draw(painter,context)
+
+
 class ResponsiveFormScroll(W.QScrollArea):
     def __init__(self,parent=None):
         super().__init__(parent);self.setWidgetResizable(True);self.setFrameShape(W.QFrame.NoFrame)
@@ -466,7 +500,7 @@ class WorkspaceSplitter(W.QSplitter):
         self._sidebar_language=language;self._sidebar_width=max(270,self.sizes()[0]);self.setCollapsible(0,True);self.setHandleWidth(20)
         handle=self.handle(1);layout=W.QVBoxLayout(handle);layout.setContentsMargins(0,0,0,0);layout.addStretch()
         self.sidebar_toggle=W.QToolButton(handle);self.sidebar_toggle.setFixedSize(20,46)
-        self.sidebar_toggle.setStyleSheet('QToolButton { padding: 0; border: none; background: #e8ebe9; } QToolButton:hover { background: #d6deda; }')
+        self.sidebar_toggle.setObjectName('sidebarToggle')
         layout.addWidget(self.sidebar_toggle);layout.addStretch();self.sidebar_toggle.clicked.connect(self.toggle_sidebar)
         self.splitterMoved.connect(self.update_sidebar_toggle);self.update_sidebar_toggle()
 

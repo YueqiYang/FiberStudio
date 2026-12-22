@@ -1,3 +1,4 @@
+from .line_widths import plot_trace,apply_width
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.legend import DraggableLegend
@@ -86,6 +87,7 @@ def style_axis(ax):
     ax.tick_params(colors="#7c8389", labelsize=9, width=.6)
     ax.grid(axis="y", alpha=.20, color="#acb2b7", linewidth=.6)
     ax.set_axisbelow(True)
+    for spine in ax.spines.values():apply_width(spine,"axis")
 
 
 def apply_plot_font(fig, size=10):
@@ -104,9 +106,9 @@ def draw_mean_axis(ax, c, lang="zh", unit="s", individuals=True, show_mean=True,
     x = c.time / factor
     if individuals or prepare_layers:
         for row in c.matrix:
-            line=ax.plot(x, row, color="#a9b3bd", lw=.65, alpha=.40, rasterized=True,visible=individuals)[0];line.set_gid('alignment-individual')
+            line=plot_trace(ax,x, row, color="#a9b3bd", lw=.65, alpha=.40, rasterized=True,visible=individuals)[0];line.set_gid('alignment-individual')
     if show_mean or prepare_layers:
-        line=ax.plot(x, c.mean, color=mean_color, alpha=mean_alpha,lw=1.8, label='均值' if lang=='zh' else 'Mean')[0];line.set_gid('alignment-mean');line._fiber_style_baseline=(mean_color,1. if mean_alpha is None else mean_alpha)
+        line=plot_trace(ax,x, c.mean, color=mean_color, alpha=mean_alpha,lw=1.8, label='均值' if lang=='zh' else 'Mean')[0];line.set_gid('alignment-mean');line._fiber_style_baseline=(mean_color,1. if mean_alpha is None else mean_alpha)
         line.set_visible(show_mean)
     if show_sem or prepare_layers:
         band=ax.fill_between(x, c.mean - c.sem, c.mean + c.sem, color=sem_color, alpha=sem_alpha, lw=0,label='± SEM');band.set_gid('alignment-sem');band._fiber_style_baseline=(sem_color,sem_alpha)
@@ -116,7 +118,7 @@ def draw_mean_axis(ax, c, lang="zh", unit="s", individuals=True, show_mean=True,
         if show_sem:
             for values in (c.mean-c.sem,c.mean+c.sem):ax.update_datalim(np.column_stack((x,values)))
         ax.autoscale_view()
-    ax.axvline(0, color="#9c8d80", ls=(0, (3, 4)), lw=.8)
+    apply_width(ax.axvline(0, gid='event-zero', color="#9c8d80", ls=(0, (3, 4)), lw=.8),"event")
     ax.set_ylabel(r"$\Delta F/F_0$" if c.metric == "dff" else "z-score", color=INK)
     ax.set_title(f"{c.display_name}    /    n = {len(c.labels)}", loc="left", color=INK, fontsize=11, pad=16)
     if show_mean or show_sem or prepare_layers:draggable_legend(ax,frameon=False, loc="upper right", fontsize=9)
@@ -154,7 +156,7 @@ def draw_heat_axis(fig, ax, c, lang="zh", unit="s", cmap="RdBu_r", limits=None, 
         bound = max(float(np.max(np.abs(finite))) if len(finite) else 1., 1e-12)
         kwargs.update(vmin=-bound, vmax=bound)
     img = ax.imshow(np.ma.masked_invalid(c.matrix), **kwargs)
-    ax.axvline(0, color="#7f8485", lw=.7, ls=(0, (3, 4)), alpha=.7)
+    apply_width(ax.axvline(0, gid='event-zero', color="#7f8485", lw=.7, ls=(0, (3, 4)), alpha=.7),"event")
     every = max(1, int(np.ceil(len(c.labels) / 24)))
     positions = np.arange(0, len(c.labels), every)
     names = heat_row_labels(c, lang, row_mode)
@@ -236,7 +238,7 @@ def adaptive_line(ax,time,values,**options):
     import weakref
     time=np.asarray(time);values=np.asarray(values)
     initial_x,initial_y=reduce_trace(time,values,limit=max(1000,int(ax.bbox.width*4)))
-    line,=ax.plot(initial_x,initial_y,**options);line._fiber_full_trace=(time,values)
+    line,=plot_trace(ax,initial_x,initial_y,**options);line._fiber_full_trace=(time,values)
     state={'key':None,'updating':False}
     def update(*_):
         if state['updating']:return

@@ -1,5 +1,19 @@
 # Release notes
 
+## Unreleased
+
+## 0.6.24 · 2026-12-22
+
+- Keep result types visible and wrap long bleaching and kinetics formulas in narrow panels.
+
+## 0.6.23 · 2026-12-18
+
+- Synchronize handover, migration and version information when building.
+
+- Choose Light, Dark or Follow system under Display settings. Set trace, axis and event line widths independently. Saved preferences are restored on startup.
+
+- Choose selected channels in the current file, selected channels in checked files, or all channels in checked files when copying intervals or running the first three pretreatment steps. Offset and fitting baseline means update in disabled value fields as intervals change.
+
 ## 0.6.22 · 2026-12-13
 
 - Wrapped the cross-correlation prompt to prevent layout failures in narrow windows.

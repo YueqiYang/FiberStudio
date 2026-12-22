@@ -5,13 +5,15 @@ from datetime import datetime
 import copy
 import json
 
+from .line_widths import plot_trace
 import numpy as np
 import pandas as pd
 from .adaptive import AutoTable, FileHeight
 from PyQt5 import QtCore, QtWidgets as W
 from matplotlib.figure import Figure
 from matplotlib.widgets import SpanSelector
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+from .appearance import FigureCanvasQTAgg
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 
 from .display import WrappingLabel, NoWheelComboBox, ClickWheelDoubleSpinBox, WorkspaceSplitter, HorizontalStrip, WrappingPushButton, WrappingCheckBox
 from .core import read_table, guess_columns, detect_events
@@ -198,7 +200,7 @@ class PretreatWorkspace(W.QWidget):
         self.file_height=FileHeight(self.file_panel,self.files)
         ll=outer;ll.addWidget(self.left_splitter,1)
         self.side_tabs = W.QTabWidget()
-        self.side_tabs.tabBar().setStyleSheet("QTabBar::tab { padding:8px 9px; margin-right:1px; } QTabBar QToolButton { background: #f0f1ee; border: 1px solid #d5d9d8; min-width: 24px; } QTabBar::scroller { width: 52px; }")
+        self.side_tabs.tabBar().setStyleSheet("QTabBar::tab { padding:8px 9px; margin-right:1px; } QTabBar QToolButton { min-width: 24px; } QTabBar::scroller { width: 52px; }")
         self.mapping = W.QWidget()
         mf = W.QFormLayout(self.mapping)
         mf.setRowWrapPolicy(W.QFormLayout.WrapLongRows);mf.setLabelAlignment(QtCore.Qt.AlignLeft|QtCore.Qt.AlignVCenter);mf.setFormAlignment(QtCore.Qt.AlignTop)
@@ -271,7 +273,11 @@ class PretreatWorkspace(W.QWidget):
             form.addRow(self.selection_button(key,"在原始图上拖选","Select on raw plot"))
             def level_state(*_,m=method,v=value,a=start,b=end):
                 mean=m.currentData()=="mean"
-                v.setReadOnly(mean);a.setEnabled(mean);b.setEnabled(mean)
+                v.setEnabled(not mean);a.setEnabled(mean);b.setEnabled(mean)
+                if mean and not self.loading:
+                    self.preview_level_mean(v,a,b)
+            start.valueChanged.connect(level_state)
+            end.valueChanged.connect(level_state)
             method.currentIndexChanged.connect(level_state);level_state()
             form.addRow(self.interval_actions(key))
             self.level_controls[key]=(method,value,start,end)
@@ -397,9 +403,9 @@ class PretreatWorkspace(W.QWidget):
             self.side_tabs.addTab(self.channel_page if widget is self.channel_form else self.scroll(widget),"")
         self.left_splitter.addWidget(self.side_tabs)
         self.left_splitter.setSizes([210,550]);self.left_splitter.setStretchFactor(1,1)
-        self.levels_button=self.button("① 确认 Offset／Baseline","1. Confirm Offset / Baseline",self.confirm_levels)
-        self.run_button = self.button("② 执行漂白矫正","2. Apply bleaching correction",self.run_bleach)
-        self.motion_button=self.button("③ 执行运动矫正／Ratio","3. Apply motion correction / Ratio",self.run_motion)
+        self.levels_button=self.scope_button("① 确认 Offset／Baseline","1. Confirm Offset / Baseline",self.confirm_levels)
+        self.run_button = self.scope_button("② 执行漂白矫正","2. Apply bleaching correction",self.run_bleach)
+        self.motion_button=self.scope_button("③ 执行运动矫正／Ratio","3. Apply motion correction / Ratio",self.run_motion)
         self.normalize_button=self.button("④ 计算 ΔF/F0 和 Z-score","4. Calculate ΔF/F0 and Z-score",self.run_normalization)
 
         self.cancel_button = self.button("取消处理","Cancel processing",self.cancel_work)
@@ -442,7 +448,7 @@ class PretreatWorkspace(W.QWidget):
         top.addWidget(self.label("结果类型","Result type"))
         self.metric=self.combo([("最终信号","Final signal","processed"),("ΔF/F0／ΔR/R0","ΔF/F0 / ΔR/R0","dff"),("Z-score","Z-score","z")])
         # This control must keep its text width instead of yielding all space to the channel selector.
-        self.metric.setSizePolicy(W.QSizePolicy.Minimum,W.QSizePolicy.Fixed)
+        self.metric.setMinimumContentsLength(16);self.metric.setSizeAdjustPolicy(W.QComboBox.AdjustToContents);self.metric.setSizePolicy(W.QSizePolicy.Minimum,W.QSizePolicy.Fixed)
         top.addWidget(self.metric)
         top.addWidget(self.label("预览通道","Preview channel"))
         self.preview_channel=NoWheelComboBox();top.addWidget(self.preview_channel,1)
@@ -826,6 +832,7 @@ class PretreatWorkspace(W.QWidget):
             spec=getattr(channel,key);method,value,start,end=widgets
             method.setCurrentIndex(method.findData(spec.method));value.setValue(spec.value)
             start.setValue(spec.window[0]);end.setValue(spec.window[1])
+            if spec.method=="mean":self.preview_level_mean(value,start,end)
         self.model.setCurrentIndex(self.model.findData(channel.model));self.form.setCurrentIndex(self.form.findData(channel.form))
         self.fixed.setChecked(channel.fixed_constant);self.beta.setValue(channel.beta);self.smoothing.setValue(channel.smoothing_s)
         self.motion.setCurrentIndex(self.motion.findData(channel.motion))
@@ -865,9 +872,23 @@ class PretreatWorkspace(W.QWidget):
         self.ratio_output.setCurrentIndex(self.ratio_output.findData("channel" if answer==W.QMessageBox.Yes else "replace"))
         if answer==W.QMessageBox.Yes and not self.ratio_name.text().strip():self.ratio_name.setText(ratio_channel_name(self.channel().name))
 
+    def preview_level_mean(self,value,start,end):
+        channel=self.channel()
+        if not channel:return
+        frame=self.record()['frame']
+        try:
+            time,_=arrays(frame,self.config())
+            raw=pd.to_numeric(frame[channel.name],errors='coerce').to_numpy(float)
+            spec=Level('mean',0.,[start.value(),end.value()])
+            average,_=level_value(spec,time,raw)
+        except (KeyError,ValueError):
+            value.clear()
+            return
+        value.setValue(average)
+
     def interval_actions(self,key):
         row=W.QVBoxLayout()
-        apply=self.button("应用区间到…","Apply intervals to…",lambda:self.choose_interval_targets(key));apply.setSizePolicy(W.QSizePolicy.Expanding,W.QSizePolicy.Preferred);row.addWidget(apply)
+        apply=self.scope_button("应用区间到…","Apply intervals to…",lambda scope:self.choose_interval_targets(key,scope));apply.setSizePolicy(W.QSizePolicy.Expanding,W.QSizePolicy.Preferred);row.addWidget(apply)
         reuse=W.QToolButton();reuse.setPopupMode(W.QToolButton.InstantPopup)
         self.text_bindings.append((reuse,"复用区间…","Reuse intervals…"))
         menu=W.QMenu(reuse);reuse.setMenu(menu)
@@ -884,22 +905,81 @@ class PretreatWorkspace(W.QWidget):
             action.triggered.connect(lambda _,name=source.name:self.copy_intervals(key,name,[self.channel().name]))
         if not menu.actions():menu.addAction(self.tx("没有可复用的区间","No saved intervals")).setEnabled(False)
 
-    def choose_interval_targets(self,key):
-        if not self.channel() or not self.apply_channel():return
-        dialog=W.QDialog(self);dialog.setWindowTitle(self.tx("应用区间到本文件通道","Apply intervals to channels in this file"));dialog.resize(360,320)
+    def scope_button(self,zh,en,callback):
+        button=WrappingPushButton()
+        self.text_bindings.append((button,zh,en))
+        menu=W.QMenu(button)
+        button.setMenu(menu)
+        for cn,english,scope in (
+                ('当前文件所选通道','Selected channels in current file','current_selected'),
+                ('勾选文件所选通道','Selected channels in checked files','checked_selected'),
+                ('勾选文件全部通道','All channels in checked files','checked_all')):
+            action=menu.addAction(self.tx(cn,english))
+            action.setData(scope)
+            menu.aboutToShow.connect(lambda a=action,z=cn,e=english:a.setText(self.tx(z,e)))
+            action.triggered.connect(lambda checked=False,value=scope:callback(value))
+        return button
+
+    def scope_files(self,scope):
+        if self.busy() or not self.record():return []
+        if scope=='current_selected':return [self.current]
+        if not self.ensure_processing_file_scope():return []
+        return [i for i in range(len(self.records)) if self.files.item(i) is not None
+                and self.files.item(i).checkState()==QtCore.Qt.Checked]
+
+    def scope_channels(self,scope,names,interval=False):
+        if not names:
+            self.host.message(self.tx('没有可用的目标通道。','No eligible target channels.'))
+            return []
+        if scope=='checked_all':return names
+        dialog=W.QDialog(self)
+        dialog.setWindowTitle(self.tx('选择目标通道','Select target channels'))
+        dialog.resize(380,340)
         layout=W.QVBoxLayout(dialog)
-        note=self.tx("仅复制时间区间；各通道独立计算均值。","Copy time intervals only; each channel computes its own mean.")
+        note=self.tx('仅复制时间区间，各文件和通道独立计算。','Copy time intervals only. Each file and channel is calculated independently.') if interval else self.tx('使用各文件中所选通道自己的参数。','Use each selected channel’s own settings in each file.')
         label=W.QLabel(note);label.setWordWrap(True);layout.addWidget(label)
         all_channels=W.QCheckBox(self.tx("全部通道","All channels"));layout.addWidget(all_channels)
-        choices=W.QListWidget();layout.addWidget(choices,1)
-        for channel in self.config().channels:
-            if channel.name==self.channel().name:continue
-            item=W.QListWidgetItem(channel.name);item.setCheckState(QtCore.Qt.Unchecked);choices.addItem(item)
+        choices=W.QListWidget();layout.addWidget(choices)
+        for name in names:
+            item=W.QListWidgetItem(name)
+            item.setCheckState(QtCore.Qt.Checked if name==self.channel().name else QtCore.Qt.Unchecked)
+            choices.addItem(item)
         all_channels.toggled.connect(lambda checked:[choices.item(i).setCheckState(QtCore.Qt.Checked if checked else QtCore.Qt.Unchecked) for i in range(choices.count())])
-        buttons=W.QDialogButtonBox(W.QDialogButtonBox.Ok|W.QDialogButtonBox.Cancel);buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);layout.addWidget(buttons)
-        if dialog.exec_()==W.QDialog.Accepted:
-            names=[choices.item(i).text() for i in range(choices.count()) if choices.item(i).checkState()==QtCore.Qt.Checked]
-            if names:self.copy_intervals(key,self.channel().name,names)
+        buttons=W.QDialogButtonBox(W.QDialogButtonBox.Ok|W.QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);layout.addWidget(buttons)
+        if dialog.exec_()!=W.QDialog.Accepted:return []
+        return [choices.item(i).text() for i in range(choices.count()) if choices.item(i).checkState()==QtCore.Qt.Checked]
+
+    def choose_interval_targets(self,key,scope='current_selected'):
+        indices=self.scope_files(scope)
+        if not indices or not self.channel() or not self.apply_channel():return
+        source=self.channel()
+        targets={i:[c.name for c in self.records[i]['config'].channels
+                    if (i!=self.current or c.name!=source.name)
+                    and (key=='fit' or c.name in self.records[i]['frame'])] for i in indices}
+        names=list(dict.fromkeys(name for group in targets.values() for name in group))
+        selected=self.scope_channels(scope,names,interval=True)
+        if not selected:return
+        updates={}
+        try:
+            for i in indices:
+                record=self.records[i]
+                chosen=[name for name in targets[i] if name in selected]
+                if not chosen:continue
+                candidate=copy.copy(record['config'])
+                apply_channel_intervals(record['frame'],candidate,key,source.name,chosen,external=source)
+                if candidate.channels!=record['config'].channels:updates[i]=candidate.channels
+        except Exception as exc:
+            self.host.message(f"{record['config'].path}: {exc}")
+            return
+        for i,channels in updates.items():
+            record=self.records[i]
+            record['config'].channels=channels
+            self.invalidate_record(record)
+        self.selection_target=None
+        self.statistics.render()
+        self.select_channel(self.channels.topLevelItem(self.channel_index),commit=False)
+        self.host.status.setText(self.tx("区间已更新，请重新执行对应步骤。更改文件数 ","Intervals updated. Rerun the relevant step. Files changed ")+str(len(updates)))
 
     def copy_intervals(self,key,source_name,target_names):
         if self.busy() or not self.apply_channel():return False
@@ -922,7 +1002,10 @@ class PretreatWorkspace(W.QWidget):
 
     def invalidate(self):
         if self.loading:return
-        record=self.record()
+        self.invalidate_record(self.record())
+        self.statistics.render()
+
+    def invalidate_record(self,record):
         if record:
             cached=record.get("bleach_details")
             if cached and bleach_signature(record["config"])!=bleach_signature(config_from_dict(cached["config"])):
@@ -940,8 +1023,7 @@ class PretreatWorkspace(W.QWidget):
                 if derived_columns:record["frame"]=record["frame"].drop(columns=derived_columns)
             record['motion_result']=None;record['motion_details']=None
             record["result"]=None;record["base_result"]=None;record["details"]=None;record["statistics"]=None;record["status"]=self.tx("设置已更改，请重新运行预处理。","Settings changed; run pretreatment again.")
-            self.log.setPlainText(record["status"])
-            self.statistics.render()
+            if record is self.record():self.log.setPlainText(record["status"])
 
     def channel_checked(self,item,column):
         if self.loading:return
@@ -1248,14 +1330,21 @@ class PretreatWorkspace(W.QWidget):
         if choice=='select':self.files.item(self.current).setCheckState(QtCore.Qt.Checked);return True
         return choice=='checked' and any((self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked) for i in range(self.files.count()))
 
-    def confirm_levels(self):
-        if not self.ensure_processing_file_scope() or (self.channel() and not self.apply_channel()):return
-        selected=self.choose_stage_channels()
+    def stage_targets(self,scope):
+        indices=self.scope_files(scope)
+        if not indices or not self.channel():return [],[]
+        if self.current in indices and not self.apply_channel():return [],[]
+        names=list(dict.fromkeys(c.name for i in indices for c in self.records[i]['config'].channels if c.enabled))
+        selected=self.choose_stage_channels() if scope is None else self.scope_channels(scope,names)
+        return indices,selected
+
+    def confirm_levels(self,scope=None):
+        indices,selected=self.stage_targets(scope)
         if not selected:return
         confirmed=[]
         try:
             for i,r in enumerate(self.records):
-                if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
+                if not (i in indices):continue
                 t,_=arrays(r["frame"],r["config"])
                 for c in processing_channels(r["config"]):
                     if c.name not in selected:continue
@@ -1265,10 +1354,10 @@ class PretreatWorkspace(W.QWidget):
                     confirmed.append(dict(file=r['config'].path,channel=c.name,offset=off,fitting_baseline=base,offset_window=c.offset.window if c.offset.method=='mean' else None,baseline_window=c.baseline.window if c.baseline.method=='mean' else None))
                     if base<=off:raise ValueError(c.name+": Baseline must exceed Offset / Baseline须大于Offset")
             for i,r in enumerate(self.records):
-                if (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):
+                if (i in indices):
                     for c in processing_channels(r["config"]):
                         if c.name in selected:c.levels_confirmed=True
-            self.log.add('pretreatment','levels',dict(files=[r['config'].path for i,r in enumerate(self.records) if (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked)],channels=selected,parameters=confirmed))
+            self.log.add('pretreatment','levels',dict(files=[r['config'].path for i,r in enumerate(self.records) if (i in indices)],channels=selected,parameters=confirmed))
             self.draw();self.host.status.setText(self.tx("基线已确认，可执行漂白矫正。","Levels confirmed; bleaching correction is ready."))
         except Exception as exc:self.host.message(str(exc))
 
@@ -1324,13 +1413,12 @@ class PretreatWorkspace(W.QWidget):
         if jobs:self.start_worker(jobs)
         else:self.select_file(self.current);self.statistics.render();self.channel_tabs.setCurrentIndex(1)
 
-    def run_bleach(self):
-        if not self.ensure_processing_file_scope() or (self.channel() and not self.apply_channel()):return
-        selected=self.choose_stage_channels()
+    def run_bleach(self,scope=None):
+        indices,selected=self.stage_targets(scope)
         if not selected:return
         jobs=[]
         for i,r in enumerate(self.records):
-            if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
+            if not (i in indices):continue
             names=[c.name for c in processing_channels(r['config']) if c.name in selected]
             if not names:continue
             if not all(c.levels_confirmed for c in processing_channels(r["config"]) if c.name in names):
@@ -1339,13 +1427,12 @@ class PretreatWorkspace(W.QWidget):
             jobs.append((i,r["frame"],copy.deepcopy(r["config"]),previous,"bleach",names))
         self.start_worker(jobs)
 
-    def run_motion(self):
-        if not self.ensure_processing_file_scope() or (self.channel() and not self.apply_channel()):return
-        selected=self.choose_stage_channels()
+    def run_motion(self,scope=None):
+        indices,selected=self.stage_targets(scope)
         if not selected:return
         self.curves.commit_current();jobs=[]
         for i,r in enumerate(self.records):
-            if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
+            if not (i in indices):continue
             names=[c.name for c in processing_channels(r['config']) if c.name in selected]
             if not names:continue
             if r.get("bleach_result") is None:
@@ -1756,7 +1843,7 @@ class PretreatWorkspace(W.QWidget):
                         fig=Figure(figsize=(10,4),facecolor="white");ax=fig.add_subplot(111)
                         factor={"ms":.001,"s":1.,"min":60.,"h":3600.}[self.export_unit.currentText()]
                         tx,ty=reduce_trace(table["Time(s)"].to_numpy()/factor,table[name].to_numpy())
-                        ax.plot(tx,ty,color="#405f80",lw=.8);ax.set_title(name,fontsize=10);ax.set_xlabel(f"Time ({self.export_unit.currentText()})");style_axis(ax);fig.set_layout_engine("constrained");apply_plot_font(fig,self.host.plot_font_size)
+                        plot_trace(ax,tx,ty,color="#405f80",lw=.8);ax.set_title(name,fontsize=10);ax.set_xlabel(f"Time ({self.export_unit.currentText()})");style_axis(ax);fig.set_layout_engine("constrained");apply_plot_font(fig,self.host.plot_font_size)
                         fig.savefig(folder/f"{i:02d}_{j:02d}_pretreat.png",dpi=200);fig.clear()
             self.host.status.setText(self.tx("已导出：","Exported: ")+str(folder))
             W.QMessageBox.information(self,"Fiber Studio",str(folder))

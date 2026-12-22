@@ -17,7 +17,9 @@ matplotlib.rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Mi
                             "axes.unicode_minus": False, "svg.fonttype": "none", "pdf.fonttype": 42,
                             "axes.prop_cycle": matplotlib.cycler(color=["#405f80", "#a16e54", "#748b77", "#8c7b9a"])})
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+from .appearance import FigureCanvasQTAgg
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
+from .line_widths import plot_trace,apply_width
 import numpy as np
 import pandas as pd
 from .adaptive import AutoTable, FileHeight
@@ -94,6 +96,8 @@ QToolTip { background: #343e48; color: white; border: none; padding: 6px; }
 QLabel#status { color: #707670; padding: 5px 0; background: transparent; border-top: 1px solid #e3e5e0; font-size: 11px; }
 QToolBar { background: white; border: none; spacing: 3px; }
 QCheckBox { spacing: 6px; }
+QToolButton#sidebarToggle { padding:0; border:none; background:#e8ebe9; }
+QToolButton#sidebarToggle:hover { background:#d6deda; }
 QFrame#header QToolButton { border: 1px solid transparent; padding: 6px 10px; background: transparent; color: #626a65; }
 QFrame#header QToolButton:hover { background: #f0f2ef; }
 """
@@ -164,6 +168,9 @@ class Window(W.QMainWindow):
         self.update_worker = None
         self.update_manifest_override = None
         self.bindings = []
+        self.appearance="light"
+        from .line_widths import current
+        self.line_widths=current.copy()
         self.ui_font_size = 12
         self.plot_font_size = 10
         self._restarting = False
@@ -183,6 +190,9 @@ class Window(W.QMainWindow):
         self.placeholder(self.mean_fig, "no_result")
         self.placeholder(self.heat_fig, "no_result")
         self.read_preferences()
+        self.theme_timer=QtCore.QTimer(self)
+        self.theme_timer.timeout.connect(self.check_system_theme)
+        self.theme_timer.start(2000)
         self.init_tray()
         self.setup_cursor_shortcuts()
         self.register_project_window()
@@ -927,16 +937,14 @@ class Window(W.QMainWindow):
             self.ui_font_size = max(8, min(24, int(ui_size)))
         if plot_size is not None:
             self.plot_font_size = max(7, min(24, int(plot_size)))
-        scale = self.ui_font_size / 12.
-        style = re.sub(r"font-size:\s*(\d+)px", lambda m: f"font-size: {max(8, round(int(m[1]) * scale))}px", STYLE)
-        self.root.setStyleSheet(style)
+        self.apply_appearance()
         if hasattr(self,"header_logo_source"):
             self.update_header_logo()
         f = QtGui.QFont("Microsoft YaHei")
         f.setPixelSize(self.ui_font_size)
         self.setFont(f)
         for dialog in self.findChildren(W.QDialog):
-            if dialog.property('fiberPlotWindow'):dialog.setStyleSheet(style);dialog.setFont(f)
+            if dialog.property('fiberPlotWindow'):dialog.setFont(f)
         for table in (self.event_table, self.data_table):
             table.verticalHeader().setDefaultSectionSize(max(25, round(self.ui_font_size * 2.2)))
         self.event_table.setMinimumHeight(max(82, round(self.ui_font_size * 5.5)))
@@ -1003,10 +1011,58 @@ class Window(W.QMainWindow):
         self.restore_layout(dict(main=[.25, .75], left=[.25, .75], content=[.78, .22]))
         self.refresh_display_geometry()
 
+    def apply_appearance(self):
+        scale = self.ui_font_size / 12.
+        style = re.sub(r"font-size:\s*(\d+)px", lambda m: f"font-size: {max(8, round(int(m[1]) * scale))}px", STYLE)
+        from .appearance import dark_style,sync_icons,palette
+        dark=bool(W.QApplication.instance().property('fiberDark'))
+        if dark:style=dark_style(style)
+        self.setPalette(palette() if dark else W.QApplication.palette())
+        self.setStyleSheet(style if dark else '')
+        self.root.setStyleSheet(style)
+        sync_icons(self,dark)
+        for dialog in self.findChildren(W.QDialog):
+            if dialog.property('fiberPlotWindow'):dialog.setStyleSheet(style)
+
+    def check_system_theme(self):
+        if self.appearance=='system':
+            from .appearance import system_dark
+            if system_dark()!=bool(W.QApplication.instance().property('fiberDark')):
+                self.set_appearance('system')
+
+    def set_appearance(self,mode):
+        from .appearance import MODES,system_dark
+        mode=mode if mode in MODES else 'light'
+        dark=mode=='dark' or (mode=='system' and system_dark())
+        app=W.QApplication.instance()
+        changed=bool(app.property('fiberDark'))!=dark
+        app.setProperty('fiberDark',dark)
+        for window in set(self.project_windows()+[self]):
+            window.appearance=mode
+            if changed:
+                window.apply_appearance()
+                for canvas in window.findChildren(FigureCanvasQTAgg):
+                    if canvas.isVisible():canvas.draw_idle()
+
+    def set_line_widths(self,values):
+        from .line_widths import current,normalized,sync_widths
+        values=normalized(values)
+        changed=current!=values
+        current.update(values)
+        for window in set(self.project_windows()+[self]):
+            window.line_widths=values.copy()
+            if changed:
+                for canvas in window.findChildren(FigureCanvasQTAgg):
+                    sync_widths(canvas.figure)
+                    if canvas.isVisible():canvas.draw_idle()
+
     def show_display_settings(self):
+        previous_widths=self.line_widths.copy()
+        previous_mode=self.appearance
         previous = (self.ui_font_size, self.plot_font_size, self.layout_settings())
         dialog = W.QDialog(self)
         dialog.setWindowTitle(self.t("display_settings"))
+        dialog.setMinimumWidth(350)
         form = W.QFormLayout(dialog)
         ui = ClickWheelSpinBox()
         ui.setRange(8, 24)
@@ -1016,8 +1072,27 @@ class Window(W.QMainWindow):
         plot.setRange(7, 24)
         plot.setValue(self.plot_font_size)
         plot.setSuffix(" pt")
+        theme=W.QComboBox()
+        theme.setObjectName('appearanceMode')
+        for mode,zh,en in [('light','浅色','Light'),('dark','深色','Dark'),('system','跟随系统','Follow system')]:
+            theme.addItem(zh if self.lang=='zh' else en,mode)
+        theme.setCurrentIndex(theme.findData(self.appearance))
+        theme.currentIndexChanged.connect(lambda *_:self.set_appearance(theme.currentData()))
+        form.addRow('外观' if self.lang=='zh' else 'Appearance',theme)
         form.addRow(self.t("ui_font"), ui)
         form.addRow(self.t("plot_font"), plot)
+        widths={}
+        for kind,zh,en in [('trace','曲线线宽','Line width'),('axis','坐标轴线宽','Axis width'),('event','事件虚线线宽','Event line width')]:
+            spin=ClickWheelDoubleSpinBox()
+            spin.setObjectName('width_'+kind)
+            spin.setRange(0,10);spin.setDecimals(1);spin.setSingleStep(.1)
+            spin.setSuffix(' pt')
+            spin.setSpecialValueText('默认' if self.lang=='zh' else 'Default')
+            spin.setValue(self.line_widths[kind])
+            widths[kind]=spin
+            form.addRow(zh if self.lang=='zh' else en,spin)
+        for spin in widths.values():
+            spin.valueChanged.connect(lambda *_:self.set_line_widths({k:v.value() for k,v in widths.items()}))
         note = W.QLabel(self.t("display_note"))
         note.setWordWrap(True)
         note.setMaximumWidth(390)
@@ -1036,12 +1111,16 @@ class Window(W.QMainWindow):
         if dialog.exec_() == W.QDialog.Accepted:
             self.save_preferences()
         else:
-            self.apply_fonts(previous[0], previous[1], redraw=True)
+            self.set_line_widths(previous_widths)
+            self.set_appearance(previous_mode)
+            if previous[:2]!=(self.ui_font_size,self.plot_font_size):self.apply_fonts(previous[0], previous[1], redraw=True)
             self.restore_layout(previous[2])
 
     def read_preferences(self):
         try:
             pref = json.loads(self.preference_path.read_text(encoding="utf-8"))
+            self.set_line_widths(pref.get("line_widths",{}))
+            self.set_appearance(pref.get("appearance","light"))
             self.apply_fonts(pref.get("ui_font_size", 12), pref.get("plot_font_size", 10))
             self.restore_layout(pref.get("layout", {}))
         except (OSError, ValueError, TypeError):
@@ -1049,7 +1128,7 @@ class Window(W.QMainWindow):
 
     def save_preferences(self):
         self.preference_path.parent.mkdir(parents=True, exist_ok=True)
-        pref = dict(ui_font_size=self.ui_font_size, plot_font_size=self.plot_font_size, layout=self.layout_settings())
+        pref = dict(appearance=self.appearance,line_widths=self.line_widths, ui_font_size=self.ui_font_size, plot_font_size=self.plot_font_size, layout=self.layout_settings())
         temporary = self.preference_path.with_suffix(".new")
         temporary.write_text(json.dumps(pref, ensure_ascii=False, indent=2), encoding="utf-8")
         temporary.replace(self.preference_path)
@@ -1859,7 +1938,9 @@ class Window(W.QMainWindow):
                         selected = int(gid[6:]) in selected_ids
                         line.set_color("#c74b50" if selected else "#c0c4c4")
                         line.set_alpha(.85 if selected else .35)
+                        if hasattr(line,'_fiber_original_width'):line._fiber_original_width=1. if selected else .7
                         line.set_linewidth(1. if selected else .7)
+                        apply_width(line,"event")
                 self.update_baseline_spans(ax, self._raw_start_time, self.event_cache, chosen)
                 ax.set_xlim(limits[0])
                 ax.set_ylim(limits[1])
@@ -1963,13 +2044,14 @@ class Window(W.QMainWindow):
                     values=pd.to_numeric(src.frame[signal],errors='coerce').to_numpy(float)
                     tx,y=reduce_trace(time,values)
                     from .core import preview_color
-                    ax.plot(tx/factor,y,lw=.85,label=signal,color=preview_color(src.frame,signal))
+                    plot_trace(ax,tx/factor,y,lw=.85,label=signal,color=preview_color(src.frame,signal))
                     ax._channel_key=signal
                 ax._event_records=detected
                 for event in detected[:500]:
                     selected=event['index'] in chosen_ids
                     line=ax.axvline(event['time']/factor,color='#c74b50' if selected else '#c0c4c4',alpha=.85 if selected else .35,lw=1. if selected else .7)
                     line.set_gid(f"event-{event['index']}")
+                    apply_width(line,"event")
                     if len(detected)<=35:
                         label_artist=ax.text(event['time']/factor,.985,f"{event['index']+1}:{event.get('label',event['code'])}",transform=ax.get_xaxis_transform(),ha='center',va='top',fontsize=8,color='#8c8075',clip_on=True,in_layout=False)
                         label_artist._event_row=event['index']

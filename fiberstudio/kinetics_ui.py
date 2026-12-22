@@ -2,13 +2,15 @@
 import json
 import copy
 from pathlib import Path
+from .line_widths import plot_trace
 import numpy as np
 import pandas as pd
 from .adaptive import AutoTable
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
-from .display import WrappingLabel, NoWheelComboBox, WorkspaceSplitter, ClickWheelSpinBox, WrappingPushButton, WrappingCheckBox, ResponsiveFormScroll, FlowLayout
+from .appearance import FigureCanvasQTAgg
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
+from .display import FormulaLabel, WrappingLabel, NoWheelComboBox, WorkspaceSplitter, ClickWheelSpinBox, WrappingPushButton, WrappingCheckBox, ResponsiveFormScroll, FlowLayout
 from .statistics_ui import CopyTable
 from .multi_preview import final_channel_columns
 from .plot_cursors import CursorManager
@@ -135,7 +137,7 @@ class KineticsPanel(W.QWidget):
         exp_page.insertWidget(1,self.fit_direction)
         self.fit_direction.currentIndexChanged.connect(self.change_fit_direction)
         self.windows.itemSelectionChanged.connect(self.sync_fit_direction)
-        self.fit_formula=WrappingLabel();self.fit_formula.setWordWrap(True)
+        self.fit_formula=FormulaLabel()
         exp_layout=self.analysis_pages['exponential'][1];exp_layout.insertWidget(exp_layout.count()-1,self.fit_formula)
         self.fixed_controls={}
         for key,label,value,minimum in (('c','C',0.,-1e12),('a','A',1.,0.),('tau','τ',1.,1e-9)):
@@ -448,7 +450,7 @@ class KineticsPanel(W.QWidget):
         name=self.preview.currentText();column=getattr(self,'columns',{}).get(name)
         if record and record['result'] is not None and column:
             table=record['result'];t=table['Time(s)'].to_numpy(float);y=table[column].to_numpy(float)
-            ax.plot(*reduce_trace(t,y),color='#405f80',lw=.9,label=column);ax.set_ylabel(name)
+            plot_trace(ax,*reduce_trace(t,y),color='#405f80',lw=.9,label=column);ax.set_ylabel(name)
             try:
                 windows=self.windows_options();index=min(max(0,self.windows.currentRow()),len(windows)-1);window=windows[index];a,b=window['start'],window['end'];patch=ax.axvspan(a,b,color='#748b77',alpha=.06)
                 self.window_editor.attach(ax,patch,index,a,b,(min(t[0],a),max(t[-1],b)))
@@ -458,7 +460,7 @@ class KineticsPanel(W.QWidget):
                     margin=max(float(np.ptp(local))*.1,1e-8);ax.set_ylim(float(local.min())-margin,float(local.max())+margin)
                 fitted=pd.DataFrame()
                 if self.active_analysis=='exponential' and not self.fits.empty:
-                    fitted=self.fits[(self.fits.file==record['config'].path)&(self.fits.signal==column)&(self.fits.window==window['label'])];ax.plot(fitted.time_s,fitted.fitted,color='#b66c54',lw=1.5,label=self.tx('指数拟合','Exponential fit'))
+                    fitted=self.fits[(self.fits.file==record['config'].path)&(self.fits.signal==column)&(self.fits.window==window['label'])];plot_trace(ax,fitted.time_s,fitted.fitted,color='#b66c54',lw=1.5,label=self.tx('指数拟合','Exponential fit'))
                 if not self.summary.empty:
                     rows=self.summary[(self.summary.file==record['config'].path)&(self.summary.signal==column)&(self.summary.window==window['label'])]
                     rows=rows[np.isclose(rows.start_s,a)&np.isclose(rows.end_s,b)]
@@ -485,7 +487,10 @@ class KineticsPanel(W.QWidget):
                                 line=ax.axvline(origin+tau,ls='--',lw=.9,color='#b66c54',label='τ');line.set_gid('kinetic-tau')
                             formula=r'$y=C+sA[1-\exp(-(t-t_0)/\tau)]$' if self.model.currentData()=='saturating' else r'$y=C+sA\exp((t-t_0)/\tau)$'
                             parameters=f"C={number('fit_offset'):.4g}, A={abs(number('fit_amplitude')):.4g}, τ={tau:.4g} s\nt0={number('fit_origin_s'):.4g} s; R²={number('fit_r2'):.4g}"
-                            ax.text(.02,.98,formula+'\n'+parameters,transform=ax.transAxes,va='top',fontsize=8,bbox=dict(facecolor='white',edgecolor='none',alpha=.85))
+                            annotation=ax.text(.02,.98,formula+'\n'+parameters,transform=ax.transAxes,
+                                               va='top',fontsize=8,in_layout=False,
+                                               bbox=dict(facecolor='white',edgecolor='none',alpha=.85))
+                            annotation._fit_parts=(formula,parameters)
             except (ValueError,IndexError,AttributeError):pass
             draggable_legend(ax,fontsize=8);apply_time_display([ax],self.unit.currentText(),force=True);self.canvas.cursors.set_context('kinetics:'+record['config'].path,unit=self.unit.currentText(),axis_keys=[column])
         else:ax.text(.5,.5,self.tx('请选择已加工通道','Select a processed channel'),transform=ax.transAxes,ha='center')

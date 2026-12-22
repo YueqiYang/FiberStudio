@@ -1,11 +1,13 @@
 """Input overlay and zero-lag correlation matrix next to lag curves."""
 from pathlib import Path
 import re
+from .line_widths import plot_trace
 import numpy as np
 import pandas as pd
 from PyQt5 import QtCore,QtWidgets as W
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg,NavigationToolbar2QT
+from .appearance import FigureCanvasQTAgg
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from .display import NoWheelComboBox,WorkspaceSplitter,WrappingChannelChoices,WrappingCheckBox
 from .plots import reduce_trace,style_axis,draggable_legend,heat_colormap
 from .plot_navigation import PlotNavigation
@@ -174,7 +176,7 @@ class CorrelationOverview(W.QWidget):
                 label=name.replace('dF_F0','ΔF/F0').replace('dR_R0','ΔR/R0')
                 if len(records)>1:label=Path(record['config'].path).stem+' · '+label
                 key=record['config'].path+'\n'+name
-                line=ax.plot(x,y,color=self.overlay_colors[key],ls='-',lw=.9,alpha=.8,label=label)[0];line._fiber_curve_key=key
+                line=plot_trace(ax,x,y,color=self.overlay_colors[key],ls='-',lw=.9,alpha=.8,label=label)[0];line._fiber_curve_key=key
                 line._fiber_raw_trace=reduce_trace(t[keep],raw_y)
         if extents and max(v[1] for v in extents)>min(v[0] for v in extents):ax.set_xlim(min(v[0] for v in extents),max(v[1] for v in extents))
         elif b>a:ax.set_xlim(a,b)

@@ -28,7 +28,7 @@ def test_raw_channels_stacked_scrollable_and_select_all(view,app,tmp_path):
     assert all(box.isChecked() for box in w.preview_actions.values()) and len(w.raw_fig.axes)==12
     w.raw_plot_scroll.verticalScrollBar().setValue(w.raw_plot_scroll.verticalScrollBar().maximum());settle(app)
     from pathlib import Path
-    out=tmp_path;out.mkdir(exist_ok=True);w.grab().save(str(out/'last-channels.png'))
+    out=tmp_path/'raw-stack-nov10';out.mkdir(exist_ok=True);w.grab().save(str(out/'last-channels.png'))
     w.raw_plot_scroll.verticalScrollBar().setValue(0);settle(app);w.grab().save(str(out/'first-channels.png'))
     assert not errors,errors
 

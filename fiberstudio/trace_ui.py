@@ -2,11 +2,12 @@
 from pathlib import Path
 import time
 from functools import partial
+from .line_widths import plot_trace
 import numpy as np
 import pandas as pd
 from .adaptive import AutoView
 from PyQt5 import QtCore as Q, QtGui as G, QtWidgets as W
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from .appearance import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from . import trace_tools as tt
 from .core import get_arrays,detect_events
@@ -493,7 +494,7 @@ class Bench(Q.QObject):
         self.ax=axes[0]
         for ax,name in zip(axes,keys):
             t=self.processed_time if name in self.processed else self.rawtime
-            ax.plot(*reduce_trace(t,self.signals[name]),color='#28796b',lw=.9,label=name)
+            plot_trace(ax,*reduce_trace(t,self.signals[name]),color='#28796b',lw=.9,label=name)
             style_axis(ax)
             ax._channel_key=name
             ax.set_title(name,fontsize=9,loc='left',parse_math=False)._trace_original=name
@@ -803,7 +804,7 @@ class Bench(Q.QObject):
 
     def draw_speed(self,df):
         self.spatial=False
-        self.ax.twinx().plot(df.time_s,df.speed,color='#e09036',alpha=.65)
+        plot_trace(self.ax.twinx(),df.time_s,df.speed,color='#e09036',alpha=.65)
         self.ax.set_title('Signal / speed')
         self.behavior.chart.draw_idle()
 

@@ -659,17 +659,21 @@ def bleach_signature(config):
         exclusion=(config.exclude_before,config.exclude_after,config.excluded_events) if config.bleach_exclude else None)
 
 
-def apply_channel_intervals(frame,config,key,source_name,target_names):
+def apply_channel_intervals(frame,config,key,source_name,target_names,*,external=None):
     """Copy times, never calibration values; validate all targets before committing."""
     if key not in ("offset","baseline","fit"):raise ValueError("Unknown interval kind")
-    names=set(target_names)-{source_name}
+    names=set(target_names) if external is not None else set(target_names)-{source_name}
     available={c.name:c for c in config.channels}
-    if source_name not in available or not names or not names.issubset(available):
+    if (external is None and source_name not in available) or not names or not names.issubset(available):
         raise ValueError("Choose source and target channels / 请选择来源和目标通道")
-    source=available[source_name]
+    source=external if external is not None else available[source_name]
     if key!="fit" and getattr(source,key).method!="mean":
         raise ValueError("Source channel has no mean interval; select one first / 来源通道未设置均值区间，请先拖选或填写")
     time,_=arrays(frame,config);prepared=copy.deepcopy(config.channels)
+    if key=="fit" and external is not None:
+        for interval in source.fit_regions:
+            if not window_mask(time,[interval]).any():
+                raise ValueError("No samples in fit interval / 拟合区间内没有采样点")
     for target in prepared:
         if target.name not in names:continue
         if key=="fit":target.fit_regions=copy.deepcopy(source.fit_regions)

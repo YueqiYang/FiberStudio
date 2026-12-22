@@ -3,11 +3,13 @@ import json
 import textwrap
 from pathlib import Path
 import pandas as pd
+from .line_widths import plot_trace
 import numpy as np
 from .adaptive import AutoTable
 from PyQt5 import QtCore, QtWidgets as W
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg, NavigationToolbar2QT
+from .appearance import FigureCanvasQTAgg
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from .statistics_ui import CopyTable
 from .display import WrappingLabel, NoWheelComboBox, HorizontalStrip, WorkspaceSplitter, WrappingPushButton, WrappingCheckBox, WrappingChannelChoices, FlowLayout
 from .plot_navigation import PlotNavigation
@@ -439,9 +441,9 @@ class ResearchPanel(W.QWidget):
                 if choice is not None and list(key)!=choice:continue
                 grid,mean,sem,n=average_lag_curves(part)
                 if choice is not None and part.file.nunique()>1:
-                    for _,curve in part.groupby('file'):ax.plot(curve.lag_s,curve.r,lw=.6,alpha=.25)
+                    for _,curve in part.groupby('file'):plot_trace(ax,curve.lag_s,curve.r,lw=.6,alpha=.25)
                 pair_label='\n'.join(textwrap.fill(value.replace('dF_F0','ΔF/F0').replace('dR_R0','ΔR/R0'),32) for value in (f'A: {key[0]}',f'B: {key[1]}'))
-                line=ax.plot(grid,mean,lw=1.7,label=pair_label)[0]
+                line=plot_trace(ax,grid,mean,lw=1.7,label=pair_label)[0]
                 if part.file.nunique()>1:ax.fill_between(grid,mean-sem,mean+sem,alpha=.13,color=line.get_color())
                 if np.isfinite(mean).any():
                     i=int(np.nanargmax(abs(mean)));ax.axvline(grid[i],ls=':',color=line.get_color(),alpha=.7,lw=.8)

@@ -1,3 +1,16 @@
+# 0.6.24 · 2026-12-22
+
+- STANDARD, plus updater check. All four frozen checks passed. Self 37.7 s, workflow 28.6 s, update 11.9 s, pretreatment 147.6 s. No DPI sweep requested.
+- 50 source tests passed in 197.45 s including kinetics, bleaching, responsive layouts, multi-channel preview and documentation. Checked both result selectors in English and Chinese at 960 px with 16 px fonts. Reused 0.6.23 checks for unchanged processing algorithms.
+
+# 0.6.23 · 2026-12-18
+
+- FULL for shared plot styles, pretreatment scope, documentation and packaging. No additional DPI sweep requested.
+- Source UI and processing tests initially passed 86/88 in 216.45 s. Two mean plot fixtures lacked display_name. Switched to ChannelResult and reran all 19 display tests successfully in 1.48 s without changing the assertions.
+- Core, persistence, file isolation and updater checks passed 45/45 in 34.03 s. Correlation and raw export checks passed 7/7 in 17.55 s. Reviewed dark appearance, settings and English pretreatment. Long result-type formulas can be partially visible in the closed selector.
+- Frozen EXE at default scale, isolated profiles and outputs. Self 49.6 s, workflow 47.6 s, update 10.1 s and pretreatment 147.0 s returned zero. See work/frozen-v0623-verified/results.json.
+- Documentation checks include version drift, preservation of manual notes, test references and private data. No installation replacement.
+
 # 0.6.22 · 2026-12-14
 - FULL. Shared plotting, adaptive file and table layout, event interactions and signal analysis. All four frozen checks included. No DPI sweep requested.
 - 40 regression tests passed in 172.84 s, 15 correlation tests in 59.03 s. Repeated two language cases after changing the English title (14.12 s). Constrained layout warnings treated as errors. Reviewed narrow and English region screenshots.

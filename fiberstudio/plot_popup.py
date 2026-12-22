@@ -4,7 +4,8 @@ from types import SimpleNamespace
 import numpy as np
 from PyQt5 import QtCore,QtGui,QtWidgets as W
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg,NavigationToolbar2QT
+from .appearance import FigureCanvasQTAgg
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from matplotlib.cbook import CallbackRegistry
 
 

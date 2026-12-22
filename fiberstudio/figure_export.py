@@ -31,9 +31,9 @@ def compact_region_toolbar(toolbar):
             self.scroll.setWidgetResizable(False);self.scroll.setMinimumWidth(20)
             self.content=W.QWidget();self.moving_row=W.QHBoxLayout(self.content)
             self.moving_row.setContentsMargins(0,0,0,0);self.moving_row.setSpacing(2)
-            self.scroll.setStyleSheet('QScrollArea { background: white; border: none; }')
-            self.scroll.viewport().setStyleSheet('background: white;')
-            self.content.setStyleSheet('background: white;')
+            self.scroll.setStyleSheet('QScrollArea { background: transparent; border: none; }')
+            self.scroll.viewport().setStyleSheet('background: transparent;')
+            self.content.setStyleSheet('background: transparent;')
             self.scroll.setWidget(self.content)
             row.addWidget(self.left);row.addWidget(self.scroll,1);row.addWidget(self.right)
             for arrow in (self.left,self.right):
@@ -65,7 +65,7 @@ def compact_region_toolbar(toolbar):
             action.setIcon(QtGui.QIcon(pixmap))
         button=W.QToolButton();button.setDefaultAction(action)
         button.setIconSize(QtCore.QSize(17,17));button.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
-        button.setStyleSheet('QToolButton { background: white; padding: 4px; margin: 0; border: 1px solid transparent; } QToolButton:checked { background: #d7dcde; border-color: #98a3a8; } QToolButton:hover { background: #e9eceb; }')
+        button.setStyleSheet('QToolButton { background: transparent; padding: 4px; margin: 0; border: 1px solid transparent; } QToolButton:checked { background: palette(highlight); border-color: #98a3a8; } QToolButton:hover { background: palette(button); }')
         (strip.fixed_row if action in pinned else strip.moving_row).addWidget(button);strip.buttons[action]=button
     button_width=max(b.sizeHint().width() for b in strip.buttons.values())
     strip.setMinimumWidth(strip.pinned.sizeHint().width()+40+8+button_width+2)

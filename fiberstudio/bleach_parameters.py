@@ -1,6 +1,6 @@
 """Per-channel bleaching formulas, fitted values and optional fixed parameters."""
 from PyQt5 import QtCore,QtWidgets as W
-from .display import WrappingLabel, CollapsiblePanel,FlowLayout,WrappingCheckBox
+from .display import FormulaLabel, WrappingLabel, CollapsiblePanel,FlowLayout,WrappingCheckBox
 from .pretreat import BLEACH_PARAMETERS
 
 
@@ -8,7 +8,7 @@ class BleachParameters(CollapsiblePanel):
     def __init__(self,workspace):
         self.workspace=workspace;content=W.QWidget();self.form=W.QFormLayout(content)
         self.form.setRowWrapPolicy(W.QFormLayout.WrapAllRows);self.form.setLabelAlignment(QtCore.Qt.AlignLeft|QtCore.Qt.AlignVCenter);self.form.setFormAlignment(QtCore.Qt.AlignTop)
-        self.formula=WrappingLabel();self.formula.setWordWrap(True);self.form.addRow(self.formula)
+        self.formula=FormulaLabel();self.form.addRow(self.formula)
         self.status=WrappingLabel();self.status.setWordWrap(True);self.form.addRow(self.status)
         self.fields={}
         for name in ('m','A','A1','A2','tau','tau1','tau2','C'):

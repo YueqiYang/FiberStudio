@@ -8,6 +8,10 @@ excluded = [
     'tables', 'sqlalchemy', 'pytest', 'pyarrow', 'fsspec', 'sphinx',
     'numexpr', 'bottleneck', 'xarray', 'dask', 'distributed', 'jedi',
 ]
+import sys
+sys.path.insert(0, str(root))
+from sync_docs import sync
+sync(root)
 a = Analysis([str(root / 'main.py')], pathex=[str(root)],
              binaries=[], datas=[(str(root / 'demo'), 'demo'), (str(root / 'assets'), 'assets'), (str(root / 'README.md'), '.'), (str(root / 'README.en.md'), '.'), (str(root / 'CHANGELOG.md'), '.'), (str(root / 'CHANGELOG.en.md'), '.')],
              hiddenimports=['matplotlib.backends.backend_svg', 'matplotlib.backends.backend_pdf'],

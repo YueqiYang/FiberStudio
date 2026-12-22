@@ -5,7 +5,11 @@
 **从原始光纤记录到事件对齐、动力学与多脑区分析。**
 
 Windows 桌面应用 · 全部数据本地处理 · 中文 / English  
-**v0.6.15** · 2026-11-25 · Created by **Yueqi Yang & Codex**
+<!-- sync:start -->
+**源码版本 v0.6.24 · 2026-12-22** · [Changelog](CHANGELOG.md) · [Migration](MIGRATION.md) · [Handover](HANDOVER.md)
+<!-- sync:end -->
+
+Created by **Yueqi Yang & Codex**
 
 ### 预处理操作与文件范围
 

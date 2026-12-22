@@ -16,6 +16,8 @@ def publish(distribution, output):
     distribution, output = Path(distribution).resolve(), Path(output).resolve()
     if not (distribution / "FiberStudio.exe").is_file() or not (distribution / "_internal").is_dir():
         raise ValueError("Not a complete portable distribution")
+    from sync_docs import sync
+    sync(root)
     output.mkdir(parents=True, exist_ok=True)
     atomic_json(distribution / "release.json", dict(app_id="fiberstudio", version=__version__))
     for name in ("README.md", "README.en.md", "CHANGELOG.md", "CHANGELOG.en.md", "VALIDATION.md", "requirements-build-lock.txt"):
@@ -26,8 +28,21 @@ def publish(distribution, output):
     with zipfile.ZipFile(source_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for path in root.rglob("*"):
             relative = path.relative_to(root)
+            if path.name.startswith((".env","client_secret","credentials.json")) or path.name.endswith((".private.md",".docs-tmp",".pem",".key",".pyc")):
+                continue
+            if relative.as_posix()=="assets/update_sources.json":
+                archive.writestr("FiberStudio_Source/assets/update_sources.json",json.dumps({"manifest_path":"","portable_path":""}))
+                continue
             if path.is_file() and not any(part in ("__pycache__", ".pytest_cache", "dist", "build", "releases", ".venv", ".git") for part in relative.parts):
                 archive.write(path, Path("FiberStudio_Source") / relative)
+    with zipfile.ZipFile(source_zip) as source_package:
+        if source_package.testzip() is not None:
+            raise ValueError("Source ZIP failed integrity verification")
+        for member in source_package.namelist():
+            if member.lower().endswith((".md",".json",".py",".txt",".ps1",".bat",".spec")):
+                data = source_package.read(member).lower().replace(bytes([92]),b"/")
+                if any(marker in data for marker in (b"c:/" + b"users/", b"-----begin " + b"private key-----")):
+                    raise ValueError("Private data in "+member)
     shutil.copy2(source_zip, distribution / source_zip.name)
     target = output / f"FiberStudio_v{__version__}_Windows.zip"
     stage = target.with_suffix(".new.zip")
@@ -36,7 +51,8 @@ def publish(distribution, output):
             if path.is_file():
                 archive.write(path, Path("FiberStudio") / path.relative_to(distribution))
     with zipfile.ZipFile(stage) as archive:
-        assert archive.testzip() is None
+        if archive.testzip() is not None:
+            raise ValueError("Windows ZIP failed integrity verification")
     stage.replace(target)
     feed = dict(app_id="fiberstudio", format_version=1, version=__version__, package=target.name, sha256=file_sha256(target))
     manifest = output / "FiberStudio_updates.json"

@@ -5,7 +5,11 @@
 **From raw fiber-photometry recordings to alignment, kinetics and channel relationships.**
 
 Windows desktop · Local data processing · English / 简体中文  
-**v0.6.15** · 2026-11-25 · Created by **Yueqi Yang & Codex**
+<!-- sync:start -->
+**Source version v0.6.24 · 2026-12-22** · [Changelog](CHANGELOG.en.md) · [Migration](MIGRATION.md) · [Handover](HANDOVER.md)
+<!-- sync:end -->
+
+Created by **Yueqi Yang & Codex**
 
 ### Pretreatment actions and file scope
 

@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from fiberstudio.core import parse_marker_selection, export_analysis, Settings
+from fiberstudio.core import ChannelResult, parse_marker_selection, export_analysis, Settings
 from fiberstudio.plots import heat_row_labels, mean_figure, result_panels
 
 
@@ -26,7 +26,8 @@ def test_heat_labels_do_not_expose_event_ids_or_codes():
 
 
 def test_mean_figure_has_no_valid_n_subplot():
-    channel = SimpleNamespace(name="Ratio", metric="dff", time=np.array([-1.,0.,1.]),
+    channel = ChannelResult(name="Ratio", metric="dff", time=np.array([-1.,0.,1.]),
+        metadata=[{}], sd=np.zeros(3), n=np.ones(3,dtype=int),
         matrix=np.array([[0.,1.,0.]]), mean=np.array([0.,1.,0.]), sem=np.array([.1,.1,.1]), labels=["a"])
     figure = mean_figure(channel, lang="en")
     assert len(figure.axes) == 1
@@ -60,7 +61,8 @@ def test_export_time_units_preserve_signal_and_source_times(tmp_path, unit, fact
 
 def test_mean_panels_stack_in_channel_order_and_convert_axis_units():
     from matplotlib.figure import Figure
-    channel = SimpleNamespace(name="Ratio", metric="dff", time=np.array([-1.,0.,1.]),
+    channel = ChannelResult(name="Ratio", metric="dff", time=np.array([-1.,0.,1.]),
+        metadata=[{}], sd=np.zeros(3), n=np.ones(3,dtype=int),
         matrix=np.array([[0.,1.,0.]]), mean=np.array([0.,1.,0.]), sem=np.array([.1,.1,.1]), labels=["a"])
     fig = result_panels({"second": channel, "first": channel}, Figure(), unit="ms")
     assert [ax._channel_key for ax in fig.axes] == ["second", "first"]

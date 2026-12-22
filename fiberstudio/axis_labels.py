@@ -4,6 +4,9 @@ def wrap_axis_labels(figure,renderer):
     changed=False
     for ax in figure.axes:
         if wrap_trace_title(ax,renderer):changed=True
+        for annotation in ax.texts:
+            if hasattr(annotation,'_fit_parts'):
+                changed=wrap_fit_annotation(annotation,renderer) or changed
         text=ax.yaxis.label
         if not text.get_visible() or text.get_rotation() not in (90,270):continue
         current=text.get_text();previous=getattr(text,'_fiber_wrapped_label',None)
@@ -63,4 +66,19 @@ def wrap_trace_title(ax,renderer):
     text._trace_last='\n'.join(lines)
     if current==text._trace_last:return False
     text.set_text(text._trace_last)
+    return True
+
+def wrap_fit_annotation(annotation,renderer):
+    formula,parameters=annotation._fit_parts
+    width=max(1,annotation.axes.bbox.width*.96-10)
+    font=annotation.get_fontproperties()
+    def fits(line):
+        return renderer.get_text_width_height_descent(line,font,line.startswith('$'))[0]<=width
+    lines=[formula] if fits(formula) else [r'$y=C+$', '$'+formula.split('+',1)[1]]
+    for row in parameters.splitlines():
+        lines.extend([row] if fits(row) else row.replace('; ', ', ').split(', '))
+    text='\n'.join(lines)
+    if annotation.get_text()==text:
+        return False
+    annotation.set_text(text)
     return True

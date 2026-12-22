@@ -4,7 +4,8 @@ import re
 import numpy as np
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+from .appearance import FigureCanvasQTAgg
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from .display import WrappingLabel, NoWheelComboBox, ChannelChoices, DraggableChannel, HorizontalStrip
 from .plots import style_axis, reduce_trace, apply_plot_font
 from .core import preview_color
@@ -100,7 +101,7 @@ class MultiChannelPreview(W.QWidget):
         from .display import WrappingChannelChoices
         controls=WrappingChannelChoices();row=controls.layout()
         label=self.label('结果类型','Result type');label.setWordWrap(False);row.addWidget(label)
-        self.metric=NoWheelComboBox();self.metric.setSizePolicy(W.QSizePolicy.Minimum,W.QSizePolicy.Fixed);row.addWidget(self.metric)
+        self.metric=NoWheelComboBox();self.metric.setMinimumContentsLength(16);self.metric.setSizeAdjustPolicy(W.QComboBox.AdjustToContents);self.metric.setSizePolicy(W.QSizePolicy.Minimum,W.QSizePolicy.Fixed);row.addWidget(self.metric)
         self.all_channels=W.QCheckBox();row.addWidget(self.all_channels)
         self.show_events=W.QCheckBox();self.bindings.append((self.show_events,'显示事件','Show events'));row.addWidget(self.show_events)
         self.show_events.toggled.connect(lambda *_:self.refresh(True))

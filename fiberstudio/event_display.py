@@ -19,6 +19,8 @@ def draw_records(axes,records):
             color=colors[label]
             line=ax.axvline(event['time'],color=color,alpha=.65,lw=.8,ls='--',label='_event')
             line.set_gid('event-line')
+            from .line_widths import apply_width
+            apply_width(line,'event')
             text=ax.annotate(label,(event['time'],.98),xycoords=ax.get_xaxis_transform(),
                              xytext=(3,0),textcoords='offset points',va='top',ha='left',
                              color=color,fontsize=8,clip_on=True)
