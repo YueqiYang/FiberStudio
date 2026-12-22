@@ -1,5 +1,7 @@
 # 更新记录 / Changelog
 
+[早期版本说明（0.6.0–0.6.4）](docs/releases/)
+
 ## 待发布 / Unreleased
 
 ## 0.6.24 · 2026-12-22

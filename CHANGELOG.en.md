@@ -1,5 +1,7 @@
 # Release notes
 
+[Archived release notes (0.6.0–0.6.4)](docs/releases/)
+
 ## Unreleased
 
 ## 0.6.24 · 2026-12-22
