@@ -403,10 +403,10 @@ class PretreatWorkspace(W.QWidget):
             self.side_tabs.addTab(self.channel_page if widget is self.channel_form else self.scroll(widget),"")
         self.left_splitter.addWidget(self.side_tabs)
         self.left_splitter.setSizes([210,550]);self.left_splitter.setStretchFactor(1,1)
-        self.levels_button=self.scope_button("① 确认 Offset／Baseline","1. Confirm Offset / Baseline",self.confirm_levels)
-        self.run_button = self.scope_button("② 执行漂白矫正","2. Apply bleaching correction",self.run_bleach)
-        self.motion_button=self.scope_button("③ 执行运动矫正／Ratio","3. Apply motion correction / Ratio",self.run_motion)
-        self.normalize_button=self.button("④ 计算 ΔF/F0 和 Z-score","4. Calculate ΔF/F0 and Z-score",self.run_normalization)
+        self.levels_button=self.scope_button("① 确认 Offset／Baseline","1. Confirm Offset / Baseline",self.confirm_levels,stage=True)
+        self.run_button = self.scope_button("② 执行漂白矫正","2. Apply bleaching correction",self.run_bleach,stage=True)
+        self.motion_button=self.scope_button("③ 执行运动矫正／Ratio","3. Apply motion correction / Ratio",self.run_motion,stage=True)
+        self.normalize_button=self.scope_button("④ 计算 ΔF/F0 和 Z-score","4. Calculate ΔF/F0 and Z-score",self.run_normalization,stage=True)
 
         self.cancel_button = self.button("取消处理","Cancel processing",self.cancel_work)
         self.cancel_button.setEnabled(False)
@@ -905,15 +905,22 @@ class PretreatWorkspace(W.QWidget):
             action.triggered.connect(lambda _,name=source.name:self.copy_intervals(key,name,[self.channel().name]))
         if not menu.actions():menu.addAction(self.tx("没有可复用的区间","No saved intervals")).setEnabled(False)
 
-    def scope_button(self,zh,en,callback):
+    def scope_button(self,zh,en,callback,*,stage=False):
+        options=(
+                ('仅当前通道','Current channel only','current_only'),
+                ('当前文件所选通道','Selected channels in current file','current_selected'),
+                ('当前文件全部通道','All channels in current file','current_all'),
+                ('勾选文件所选通道','Selected channels in checked files','checked_selected'),
+                ('勾选文件全部通道','All channels in checked files','checked_all'))
+        return self.scope_menu_button(zh,en,callback,options if stage else options[1:])
+
+    def scope_menu_button(self,zh,en,callback,options):
         button=WrappingPushButton()
         self.text_bindings.append((button,zh,en))
         menu=W.QMenu(button)
         button.setMenu(menu)
-        for cn,english,scope in (
-                ('当前文件所选通道','Selected channels in current file','current_selected'),
-                ('勾选文件所选通道','Selected channels in checked files','checked_selected'),
-                ('勾选文件全部通道','All channels in checked files','checked_all')):
+        menu.setStyleSheet('QMenu::item:selected { background-color: #15594D; color: white; }')
+        for cn,english,scope in options:
             action=menu.addAction(self.tx(cn,english))
             action.setData(scope)
             menu.aboutToShow.connect(lambda a=action,z=cn,e=english:a.setText(self.tx(z,e)))
@@ -922,7 +929,7 @@ class PretreatWorkspace(W.QWidget):
 
     def scope_files(self,scope):
         if self.busy() or not self.record():return []
-        if scope=='current_selected':return [self.current]
+        if scope in ('current_only','current_selected','current_all'):return [self.current]
         if not self.ensure_processing_file_scope():return []
         return [i for i in range(len(self.records)) if self.files.item(i) is not None
                 and self.files.item(i).checkState()==QtCore.Qt.Checked]
@@ -931,7 +938,12 @@ class PretreatWorkspace(W.QWidget):
         if not names:
             self.host.message(self.tx('没有可用的目标通道。','No eligible target channels.'))
             return []
-        if scope=='checked_all':return names
+        if scope in ('current_all','checked_all'):return names
+        if scope=='current_only':
+            channel=self.channel()
+            if channel and channel.name in names:return [channel.name]
+            self.host.message(self.tx('当前通道未启用。','The current channel is disabled.'))
+            return []
         dialog=W.QDialog(self)
         dialog.setWindowTitle(self.tx('选择目标通道','Select target channels'))
         dialog.resize(380,340)
@@ -1441,21 +1453,21 @@ class PretreatWorkspace(W.QWidget):
             jobs.append((i,r["frame"],copy.deepcopy(r["config"]),previous,"motion_only",names))
         self.start_worker(jobs)
 
-    def run_normalization(self):
-        if not self.ensure_processing_file_scope() or (self.channel() and not self.apply_channel()):return
-        if any(r['config'].import_options.get('bypass_normalized') for i,r in enumerate(self.records) if self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):
-            self.host.message(self.tx('跳过预处理时已保留输入的归一化指标，请直接预览、分析或导出，避免重复归一化。','Normalized input was preserved when preprocessing was skipped. Preview, analyze or export it directly to avoid repeated normalization.'));return
-        selected=self.choose_stage_channels()
+    def run_normalization(self,scope=None):
+        indices,selected=self.stage_targets(scope)
         if not selected:return
         self.curves.commit_current();jobs=[]
-        for i,r in enumerate(self.records):
-            if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
+        for i in indices:
+            r=self.records[i]
+            prefix=f"[{i+1}] {r['config'].path}\n"
             names=[c.name for c in processing_channels(r['config']) if c.name in selected]
             if not names:continue
+            if r['config'].import_options.get('bypass_normalized'):
+                self.host.message(prefix+self.tx('跳过预处理时已保留输入的归一化指标，请直接预览、分析或导出，避免重复归一化。','Normalized input was preserved when preprocessing was skipped. Preview, analyze or export it directly to avoid repeated normalization.'));return
             if not (r['config'].normalize or r['config'].zscore):
-                self.host.message(self.tx('请勾选 ΔF/F0 或 Z-score。','Select ΔF/F0 or Z-score.'));return
+                self.host.message(prefix+self.tx('请勾选 ΔF/F0 或 Z-score。','Select ΔF/F0 or Z-score.'));return
             if r.get('motion_result') is None:
-                self.host.message(self.tx('请先执行第三步：运动矫正／Ratio。','Run step 3: motion correction / Ratio first.'));return
+                self.host.message(prefix+self.tx('请先执行第三步：运动矫正／Ratio。','Run step 3: motion correction / Ratio first.'));return
             previous=(r['base_result'],r['details']) if r.get('base_result') is not None else (r['motion_result'],r['motion_details'])
             jobs.append((i,r['frame'],copy.deepcopy(r['config']),previous,'normalize',names))
         self.start_worker(jobs)
@@ -1470,13 +1482,20 @@ class PretreatWorkspace(W.QWidget):
         jobs=[(i,r["frame"],copy.deepcopy(r["config"]),None) for i,r in enumerate(self.records) if (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked)]
         self.start_worker(jobs)
 
-    def run_curves(self,values):
-        if not self.ensure_processing_file_scope() or (self.channel() and not self.apply_channel()):return
-        jobs=[]
-        for i,record in enumerate(self.records):
-            if not (self.files.item(i) is not None and self.files.item(i).checkState()==QtCore.Qt.Checked):continue
+    def run_curves(self,values,scope='checked'):
+        if self.busy() or not self.record():return
+        if scope=='current':indices=[self.current]
+        elif scope=='all':indices=list(range(len(self.records)))
+        elif scope=='checked':indices=self.scope_files('checked_all')
+        else:raise ValueError(scope)
+        if not indices or (self.current in indices and self.channel() and not self.apply_channel()):return
+        for i in indices:
+            record=self.records[i]
             if record.get("base_result") is None or record.get("details") is None:
-                raise ValueError(Path(record["config"].path).name+": "+self.tx("请先运行预处理。","Run pretreatment first."))
+                raise ValueError(f"[{i+1}] {record['config'].path}\n"+self.tx("请先运行预处理。","Run pretreatment first."))
+        jobs=[]
+        for i in indices:
+            record=self.records[i]
             record["config"].curve=copy.deepcopy(values)
             jobs.append((i,record["base_result"],copy.deepcopy(record["config"]),record["details"]))
         self.start_worker(jobs)

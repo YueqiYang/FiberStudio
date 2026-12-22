@@ -6,7 +6,7 @@
 
 Windows 桌面应用 · 全部数据本地处理 · 中文 / English  
 <!-- sync:start -->
-**源码版本 v0.6.24 · 2026-12-22** · [Changelog](CHANGELOG.md) · [Migration](MIGRATION.md) · [Handover](HANDOVER.md)
+**源码版本 v0.6.25 · 2026-12-23** · [Changelog](CHANGELOG.md) · [Migration](MIGRATION.md) · [Handover](HANDOVER.md)
 <!-- sync:end -->
 
 Created by **Yueqi Yang & Codex**

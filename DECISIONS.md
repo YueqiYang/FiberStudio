@@ -6,5 +6,5 @@
 - 待发布条目独立保留，源码测试不能替代冻结程序测试。
 
 <!-- sync:start -->
-当前源码 v0.6.24 · 2026-12-22 · [版本变化](CHANGELOG.md) · [交接状态](HANDOVER.md)
+当前源码 v0.6.25 · 2026-12-23 · [版本变化](CHANGELOG.md) · [交接状态](HANDOVER.md)
 <!-- sync:end -->

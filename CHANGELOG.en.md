@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+## 0.6.25 · 2026-12-23
+
+- All four preprocessing steps now support the current channel, selected or all channels in the current file, and selected or all channels in checked files. Step 4 identifies the file missing step 3 results.
+- Apply intervals to all channels in the current file. Apply curve processing to the current, checked or all files with batch validation. Scope menus highlight hovered items.
+
 ## 0.6.24 · 2026-12-22
 
 - Keep result types visible and wrap long bleaching and kinetics formulas in narrow panels.

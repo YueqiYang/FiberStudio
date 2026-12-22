@@ -7,24 +7,29 @@ from test_processing_file_prompt import add_other
 def test_scope_menus(view,monkeypatch):
     w,pre,_,errors=view
     other=add_other(pre)
-    menus=[b.menu() for b in pre.findChildren(W.QPushButton) if b.menu() and
-           any(a.data()=='current_selected' for a in b.menu().actions())]
-    assert len(menus)>=6
+    intervals=[b for b,zh,en in pre.text_bindings if en=='Apply intervals to…']
+    assert len(intervals)==3
+    menus=[b.menu() for b in intervals+[pre.levels_button,pre.run_button,pre.motion_button]]
     for menu in menus:
-        assert [a.data() for a in menu.actions()]==['current_selected','checked_selected','checked_all']
+        scopes=['current_selected','current_all','checked_selected','checked_all']
+        if menu in [b.menu() for b in (pre.levels_button,pre.run_button,pre.motion_button)]:
+            scopes=['current_only','current_selected','current_all','checked_selected','checked_all']
+        assert 'QMenu::item:selected' in menu.styleSheet()
+        assert [a.data() for a in menu.actions()]==scopes
     for r in pre.records:
         for c in r['config'].channels:c.levels_confirmed=False
     jobs=[]
     monkeypatch.setattr(pre,'start_worker',lambda j:jobs.append(j))
     monkeypatch.setattr(pre,'ask_unchecked_processing_file',lambda:'checked')
-    monkeypatch.setattr(pre,'scope_channels',lambda scope,names:[pre.channel().name] if scope!='checked_all' else names)
-    for index,file in [(0,0),(1,1),(2,1)]:
+    original=pre.scope_channels
+    monkeypatch.setattr(pre,'scope_channels',lambda scope,names:[pre.channel().name] if scope.endswith('_selected') else original(scope,names))
+    for index,file in [(0,0),(1,0),(2,0),(3,1),(4,1)]:
         for button in (pre.levels_button,pre.run_button,pre.motion_button):
             button.menu().actions()[index].trigger()
         assert pre.records[file]['config'].channels[0].levels_confirmed
         for batch in jobs[-2:]:
             assert [j[0] for j in batch]==[file]
-            assert len(batch[0][5])==(len(other['config'].channels) if index==2 else 1)
+            assert len(batch[0][5])==(len(other['config'].channels) if index in (2,4) else 1)
         assert pre.files.item(0).checkState()==QtCore.Qt.Unchecked
     assert not errors
 
@@ -64,6 +69,19 @@ def test_fit_scope(view,monkeypatch):
     pre.choose_interval_targets('fit','checked_all')
     assert all(c.fit_regions==[[2,4],[5,8]] for c in other['config'].channels)
     assert pre.config().channels[1].fit_regions!=[[2,4],[5,8]]
+    assert not errors
+
+
+def test_interval_current_all(view):
+    from copy import deepcopy
+    w,pre,_,errors=view
+    other=add_other(pre)
+    before=deepcopy(other['config'].channels)
+    pre.channel().fit_regions=[[2,4],[5,8]]
+    pre.choose_interval_targets('fit','current_all')
+    assert all(c.fit_regions==[[2,4],[5,8]] for c in pre.config().channels)
+    assert other['config'].channels==before
+    assert pre.files.item(0).checkState()==QtCore.Qt.Unchecked
     assert not errors
 
 
@@ -116,3 +134,29 @@ def test_menu_cancel_and_current_only(view,app):
     assert pre.config().channels[1].fit_regions==[[12,25]]
     assert not other['config'].channels[1].fit_regions
     assert not errors
+
+
+def test_normalization_mixed_completion(view,monkeypatch):
+    _,pre,_,errors=view
+    other=add_other(pre)
+    other['motion_result']=None
+    current=pre.record()
+    current['motion_result']=current['base_result']
+    current['motion_details']=current['details']
+    pre.files.item(0).setCheckState(QtCore.Qt.Checked)
+    jobs=[]
+    monkeypatch.setattr(pre,'start_worker',jobs.append)
+    monkeypatch.setattr(pre,'choose_stage_channels',lambda:[pre.channel().name])
+    pre.run_normalization()
+    assert not jobs and len(errors)==1
+    assert 'other.csv' in errors.pop()
+    actions={a.data():a for a in pre.normalize_button.menu().actions()}
+    assert list(actions)==['current_only','current_selected','current_all','checked_selected','checked_all']
+    actions['checked_all'].trigger()
+    assert not jobs and 'other.csv' in errors.pop()
+    for scope in ('current_only','current_all'):
+        actions[scope].trigger()
+        batch=jobs.pop()
+        assert len(batch)==1 and batch[0][0]==0 and batch[0][4]=='normalize'
+        assert len(batch[0][5])==(1 if scope=='current_only' else len(current['config'].channels))
+    assert not errors and pre.files.item(1).checkState()==QtCore.Qt.Checked

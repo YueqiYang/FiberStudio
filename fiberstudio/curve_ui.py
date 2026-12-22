@@ -38,7 +38,10 @@ class CurvePanel(W.QWidget):
         form.addRow(self.bad)
         self.antialias=W.QCheckBox();self.bindings.append((self.antialias,"抽点前抗混叠低通（规则采样）","Anti-alias low-pass before decimation (uniform sampling)"));form.addRow(self.antialias)
         self.bad.textChanged.connect(self.changed);self.antialias.toggled.connect(self.changed)
-        self.apply=workspace.button("应用曲线加工（勾选文件）","Apply curve processing to checked files",self.apply_checked)
+        self.apply=workspace.scope_menu_button("应用曲线加工","Apply curve processing",self.apply_checked,(
+            ("仅当前文件","Current file only","current"),
+            ("勾选文件","Checked files","checked"),
+            ("全部文件","All files","all")))
         self.apply.setSizePolicy(W.QSizePolicy.Minimum,W.QSizePolicy.Fixed)
         form.addRow(self.apply)
         self.status=self.label("修改后点击应用；统计和导出只使用已应用结果。","Apply edits before statistics / export. Only applied results are used.");form.addRow(self.status)
@@ -116,7 +119,7 @@ class CurvePanel(W.QWidget):
             record=self.workspace.record();record["result"]=None;record["statistics"]=None
             self.workspace.statistics.render()
 
-    def apply_checked(self):
+    def apply_checked(self,scope='checked'):
         try:
-            self.workspace.run_curves(self.options())
+            self.workspace.run_curves(self.options(),scope)
         except Exception as exc:self.workspace.host.message(str(exc))

@@ -33,7 +33,7 @@ def publish(distribution, output):
             if relative.as_posix()=="assets/update_sources.json":
                 archive.writestr("FiberStudio_Source/assets/update_sources.json",json.dumps({"manifest_path":"","portable_path":""}))
                 continue
-            if path.is_file() and not any(part in ("__pycache__", ".pytest_cache", "dist", "build", "releases", ".venv", ".git") for part in relative.parts):
+            if path.is_file() and relative.parts[0] != "releases" and not any(part in ("__pycache__", ".pytest_cache", "dist", "build", ".venv", ".git") for part in relative.parts):
                 archive.write(path, Path("FiberStudio_Source") / relative)
     with zipfile.ZipFile(source_zip) as source_package:
         if source_package.testzip() is not None:

@@ -37,5 +37,5 @@ FiberStudio 维护两份 CHANGELOG 的待发布段。正式发布时将对应内
 每次更新在 HANDOVER.md 的“回归范围”填写新版本号与功能对应的测试文件，并记录实际结果。脚本验证引用是否存在，不能代替执行测试。
 
 <!-- sync:start -->
-当前源码 v0.6.24 · 2026-12-22 · [版本变化](CHANGELOG.md) · [交接状态](HANDOVER.md)
+当前源码 v0.6.25 · 2026-12-23 · [版本变化](CHANGELOG.md) · [交接状态](HANDOVER.md)
 <!-- sync:end -->

@@ -6,5 +6,5 @@
 4. 打包前核对 AGENTS.md、VALIDATION.md 与冻结程序测试。退出旧程序后将旧安装整体备份，切换目录并验证会话恢复。失败时恢复备份，不覆盖实验数据。
 
 <!-- sync:start -->
-当前源码 v0.6.24 · 2026-12-22 · [版本变化](CHANGELOG.md) · [交接状态](HANDOVER.md)
+当前源码 v0.6.25 · 2026-12-23 · [版本变化](CHANGELOG.md) · [交接状态](HANDOVER.md)
 <!-- sync:end -->

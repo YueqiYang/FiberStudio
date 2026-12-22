@@ -1,3 +1,8 @@
+# 0.6.25 · 2026-12-23
+
+- 48 tests passed in 233.82 s for preprocessing scopes, file prompts, tabs, previews and layout. Reviewed Chinese and English scope menus at 960 px with 16 px fonts.
+- Frozen self, workflow, update and pretreatment checks passed (34.2, 27.6, 10.4 and 140.3 seconds).
+
 # 0.6.24 · 2026-12-22
 
 - STANDARD, plus updater check. All four frozen checks passed. Self 37.7 s, workflow 28.6 s, update 11.9 s, pretreatment 147.6 s. No DPI sweep requested.

@@ -55,3 +55,24 @@ def test_select_adds_current_and_dialog_disables_empty_other_scope(view,monkeypa
     assert pre.files.item(0).checkState()==QtCore.Qt.Checked
     monkeypatch.setattr(pre,'ask_unchecked_processing_file',lambda:(_ for _ in ()).throw(AssertionError('Checked current file needs no prompt')))
     assert pre.ensure_processing_file_scope() and not errors
+
+
+def test_curve_file_menu(view,monkeypatch):
+    _,pre,_,errors=view
+    other=add_other(pre)
+    calls=[]
+    monkeypatch.setattr(pre,'start_worker',lambda jobs:calls.append([j[0] for j in jobs]))
+    monkeypatch.setattr(pre,'ask_unchecked_processing_file',lambda:'checked')
+    menu=pre.curves.apply.menu()
+    assert [a.data() for a in menu.actions()]==['current','checked','all']
+    for action in menu.actions():
+        action.trigger()
+    assert calls==[[0],[1],[0,1]] and not errors
+    assert pre.files.item(0).checkState()==QtCore.Qt.Unchecked
+    assert pre.files.item(1).checkState()==QtCore.Qt.Checked
+    other['base_result']=None
+    before=copy.deepcopy(pre.config().curve)
+    pre.curves.stride.setValue(5)
+    menu.actions()[2].trigger()
+    assert 'other.csv' in errors.pop() and len(calls)==3
+    assert pre.config().curve==before

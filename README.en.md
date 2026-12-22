@@ -6,7 +6,7 @@
 
 Windows desktop · Local data processing · English / 简体中文  
 <!-- sync:start -->
-**Source version v0.6.24 · 2026-12-22** · [Changelog](CHANGELOG.en.md) · [Migration](MIGRATION.md) · [Handover](HANDOVER.md)
+**Source version v0.6.25 · 2026-12-23** · [Changelog](CHANGELOG.en.md) · [Migration](MIGRATION.md) · [Handover](HANDOVER.md)
 <!-- sync:end -->
 
 Created by **Yueqi Yang & Codex**
