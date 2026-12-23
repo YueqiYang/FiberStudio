@@ -252,6 +252,7 @@ class Window(W.QMainWindow):
         return [window for window in getattr(W.QApplication.instance(),'_fiber_project_windows',[]) if not window._project_closed]
 
     def project_busy(self):
+        if hasattr(self,'bench') and any(getattr(getattr(b,'spectrum',None),'worker',None) is not None for b in (self.bench,self.pretreat_workspace.bench)):return True
         return getattr(self,"_project_io_active",False) or self.pretreat_workspace.busy() or self.aligned_workspace.busy() or any(worker is not None and worker.isRunning() for worker in (self.worker,self.update_worker))
 
     def update_project_title(self):
@@ -305,6 +306,7 @@ class Window(W.QMainWindow):
         if not hasattr(self,"pretreat_workspace"):return None
         if self.mode.currentData()=="pretreat":
             pre=self.pretreat_workspace
+            if hasattr(pre,'bench') and pre.tabs.currentWidget() is pre.bench.spectrum and pre.bench.spectrum.built:return pre.bench.spectrum.chart.cursors
             if hasattr(pre,'bench') and pre.tabs.currentWidget() in pre.bench.pages:return pre.tabs.currentWidget().chart.cursors
             if pre.tabs.currentWidget() is pre.multi_preview:return pre.multi_preview.canvas.cursors
             if pre.tabs.currentWidget() is pre.preview:return pre.canvas.cursors
@@ -316,6 +318,7 @@ class Window(W.QMainWindow):
                 return previous if previous in (pre.canvas.cursors,pre.multi_preview.canvas.cursors,pre.research.kinetic.canvas.cursors) else pre.canvas.cursors
             return None
         page=self.tabs.currentWidget()
+        if hasattr(self,'bench') and page is self.bench.spectrum and page.built:return page.chart.cursors
         if hasattr(self,'bench') and page in self.bench.pages:return page.chart.cursors
         if hasattr(self,"aligned_workspace") and page is self.aligned_workspace:
             if self.aligned_workspace.research.tabs.currentIndex()==3:return self.aligned_workspace.research.active_plot_shortcuts()
@@ -583,7 +586,7 @@ class Window(W.QMainWindow):
         self.mode = self.combo([("trials", "trials"), ("multi", "files"), ("pretreat", "pretreat")],invalidate=False)
         self.mode.currentIndexChanged.connect(self.mode_selection_changed);self.mode.activated.connect(self.bind_analysis_mode)
         mh.addWidget(self.mode)
-        self.input_kind = self.combo([("raw", "raw"), ("dff", "dff"), ("z", "z")])
+        self.input_kind = self.combo([("raw", "raw"), ("dff", "dff"), ("z", "z"), ("power", "power")])
         self.input_kind.currentIndexChanged.connect(self.update_enabled)
         self.input_kind.currentIndexChanged.connect(self.sync_processed_metrics)
         self.time_unit = NoWheelComboBox()
@@ -1453,7 +1456,7 @@ class Window(W.QMainWindow):
         self.input_kind.setEnabled(self.mode.currentData() in ("trials","files"))
         kind = self.input_kind.currentData()
         self.calc_z.setEnabled(kind != "z")
-        need = kind == "raw" or (kind == "dff" and self.calc_z.isChecked())
+        need = kind == "raw" or (kind in ("dff","power") and self.calc_z.isChecked())
         self.baseline_mode.setEnabled(need)
         window = need and self.baseline_mode.currentData() != "pre_first"
         self.bstart.setEnabled(window)
@@ -2264,7 +2267,7 @@ class Window(W.QMainWindow):
         self._result_order += [key for key in result.channels if key not in self._result_order]
         for key in self._result_order:
             channel = result.channels[key]
-            metric = "ΔF/F₀" if channel.metric == "dff" else "z-score"
+            metric = "ΔF/F₀" if channel.metric == "dff" else "Band power" if channel.metric=="power" else "z-score"
             checkbox = DraggableChannel(key, f"{channel.display_name} · {metric}", self.result_choices_widget)
             checkbox.setChecked(self._result_selection is None or key in self._result_selection)
             self.result_checks[key] = checkbox
@@ -2365,6 +2368,7 @@ class Window(W.QMainWindow):
                     result_channels=self._result_selection, result_order=self._result_order, export_time_unit=self.export_unit.currentText(),
                     cursor_views={name:canvas.cursors.snapshot() for name,canvas in (("raw",self.raw_canvas),("mean",self.mean_canvas),("heat",self.heat_canvas))},
                     ui_font_size=self.ui_font_size, plot_font_size=self.plot_font_size, layout=self.layout_settings())
+        if include_workspace:view["spectra"]=[self.bench.spectrum.snapshot(),self.pretreat_workspace.bench.spectrum.snapshot()]
         if include_workspace:view["aligned_analysis"]=self.aligned_workspace.snapshot()
         if include_workspace:view["pretreat"]=self.pretreat_workspace.snapshot(commit=commit)
         return view
@@ -2547,6 +2551,7 @@ class Window(W.QMainWindow):
         if view.get("pretreat"):
             self.pretreat_workspace.restore(view["pretreat"],prepared=prepared["records"] if prepared is not None else None)
         self.aligned_workspace.restore(view.get("aligned_analysis",{}))
+        for b,state in zip((self.bench,self.pretreat_workspace.bench),view.get("spectra",[{},{}])):b.spectrum.restore(state)
         self._result_selection = view.get("result_channels")
         self._result_order = list(dict.fromkeys(view.get("result_order", [])))
         for name,canvas in (("raw",self.raw_canvas),("mean",self.mean_canvas),("heat",self.heat_canvas)):

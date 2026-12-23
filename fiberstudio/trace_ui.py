@@ -205,6 +205,8 @@ class Bench(Q.QObject):
         self.button(b,'联合分析','Join traces',self.join)
         self.button(b,'空间均值热图','Spatial mean map',self.map)
         self.button(b,'写入事件表','Add to Events',self.commit)
+        from .spectral_ui import SpectralPanel
+        self.spectrum=SpectralPanel(self)
         self.bar=self.tabs.tabBar()
         self.bar.installEventFilter(self)
         self.tabs.currentChanged.connect(self.refresh)
@@ -267,6 +269,7 @@ class Bench(Q.QObject):
         self.qc_view.setItemText(1,self.tx('异常时间点','Issue times'))
         for i,pair in enumerate([('全部','All'),('导入时','Import'),('预处理后','Processed')]):
             self.stage.setItemText(i,self.tx(*pair))
+        self.spectrum.translate()
         for p in self.pages:self.tabs.setTabText(self.tabs.indexOf(p),self.tx(*p.title))
         for widget,cn,en in self.labels:widget.setText(self.tx(cn,en))
         self.set_prominence_unit(self.prominence_unit)
@@ -390,6 +393,9 @@ class Bench(Q.QObject):
         self.bound=config
         self.signals={}
         self.p=self.tabs.currentWidget()
+        if self.p is self.spectrum:
+            self.spectrum.safe(self.spectrum.refresh)
+            return
         if self.p not in self.pages:return
         p=self.p
         self.start=None

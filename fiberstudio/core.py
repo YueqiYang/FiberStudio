@@ -304,7 +304,7 @@ def summarize(matrix):
 
 
 def validate_settings(s):
-    if s.mode not in ("trials", "files") or s.input_kind not in ("raw", "dff", "z"):
+    if s.mode not in ("trials", "files") or s.input_kind not in ("raw", "dff", "z", "power"):
         raise ValueError("Invalid analysis mode / 无效分析模式")
     if s.baseline_mode not in ("trial", "shared", "pre_first") or s.coverage not in ("available", "complete"):
         raise ValueError("Invalid baseline or coverage mode / 无效基线或覆盖策略")
@@ -409,8 +409,8 @@ def analyze(sources, settings, progress=None):
                         if s.input_kind == "raw" and (not np.isfinite(f0) or abs(f0) <= np.finfo(float).eps * max(1., float(np.max(np.abs(baseline))))):
                             warnings.append(f"{name} / {signal} / E{event['index']+1}: F0 ≈ 0; skipped / 已跳过")
                             continue
-                    y = interpolate(onset + grid, time, values, dt * s.gap_factor)
-                    metric = {"raw": "dff", "dff": "dff", "z": "z"}[s.input_kind]
+                    y = interpolate(onset + grid, time, values, dt * (1.5 if s.input_kind=="power" else s.gap_factor))
+                    metric = {"raw": "dff", "dff": "dff", "z": "z", "power": "power"}[s.input_kind]
                     primary = (y - f0) / f0 if s.input_kind == "raw" else y
                     variants = [(metric, primary)]
                     if s.calculate_z and s.input_kind != "z":

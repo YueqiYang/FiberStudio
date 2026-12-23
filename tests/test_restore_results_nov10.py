@@ -39,7 +39,7 @@ def test_nonpositive_fit_failure_isolated(monkeypatch):
     import fiberstudio.pretreat as pre
     t=np.arange(0,60,.1);f=pd.DataFrame({'Time':t,'Events':0,'good':100+np.sin(t),'bad':50+np.sin(t)})
     config=Config('file','Time','Events',channels=[Channel('bad','ch2',model='single',baseline=Level(value=50)),Channel('good','ch1',model='single',baseline=Level(value=100))])
-    def fake_fit(time,raw,level,channel,mask):return np.full(len(time),-1 if channel.name=='bad' else 100.),dict(converged=True)
+    def fake_fit(time,raw,level,channel,mask,cancelled=None):return np.full(len(time),-1 if channel.name=='bad' else 100.),dict(converged=True)
     monkeypatch.setattr(pre,'fit_curve',fake_fit)
     out,details=process(f,config,stage='bleach')
     assert list(details['channel_errors'])==['bad'] and 'good | bleach' in out

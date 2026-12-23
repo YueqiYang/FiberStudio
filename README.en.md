@@ -6,7 +6,7 @@
 
 Windows desktop · Local data processing · English / 简体中文  
 <!-- sync:start -->
-**Source version v0.6.25 · 2026-12-23** · [Changelog](CHANGELOG.en.md) · [Migration](MIGRATION.md) · [Handover](HANDOVER.md)
+**Source version v0.6.26 · 2026-12-23** · [Changelog](CHANGELOG.en.md) · [Migration](MIGRATION.md) · [Handover](HANDOVER.md)
 <!-- sync:end -->
 
 Created by **Yueqi Yang & Codex**
@@ -321,3 +321,12 @@ Right-click a file to link local constant-frame-rate video. Enter increasing vid
 Behavior accepts BORIS start/stop tables, SimBA classification columns, three-header DeepLabCut CSV, SLEAP coordinate tables and generic CSV. Choose one coordinate pair and one behavior column. Enter FPS for zero-based frames or row numbers. Spatial maps show mean signal per occupied bin for regularly sampled data. Confirm before adding events. Original files remain unchanged.
 
 Latency can use independent upper and lower sample SD factors. The inclusive baseline uses seconds on the active trace. Fewer than two valid values or zero variance yields no SD-based latency.
+
+## Spectral analysis
+
+Open Spectral analysis in any experiment mode. Select files and signals. Leave intervals blank for full recordings or Ctrl-drag to add an interval. Check animal IDs, condition labels and unmatched entries in the QC table. Check the sampling interval and segment length before choosing frequency limits.
+
+- Use Welch, FFT or multitaper spectra. Differences are experiment minus reference. Band AUC integrates over linear Hz even on logarithmic plots. Units depend on normalization.
+- Use STFT or Morlet wavelets to inspect changes over time. Open band power in a separate analysis window with window-center timestamps and the original event times. A smaller hop does not undo averaging within a window.
+- Inspect coherence, cross spectra, phase and wavelet coherence for simultaneous channels. Positive phase indicates B lags A modulo a cycle. Check segment counts and edge masks. Coherence cannot establish causality.
+

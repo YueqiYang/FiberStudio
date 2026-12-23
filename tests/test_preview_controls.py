@@ -45,7 +45,7 @@ def test_help_menu_and_local_markdown(view,monkeypatch):
     window,_,_,_=view
     from fiberstudio.help_ui import populate_help,show_about,show_readme,readme_path
     window.lang='en';populate_help(window,window.help_menu)
-    assert [a.text() for a in window.help_menu.actions()]==['About Fiber Studio','User guide (README.md)']
+    assert [a.text() for a in window.help_menu.actions()]==['Release notes','About Fiber Studio','User guide (README.md)']
     messages=[];monkeypatch.setattr(W.QMessageBox,'information',lambda *args:messages.append(args[-1]))
     show_about(window)
     assert 'Yueqi Yang & Codex' in messages[0] and 'Updated:' in messages[0]

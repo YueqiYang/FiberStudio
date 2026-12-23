@@ -62,7 +62,8 @@ def test_gui_handoff_automatically_selects_normalized_data_and_checkpoint(view,a
     window.mode.setCurrentIndex(window.mode.findData('pretreat'))
     pre.run_selected();await_work(pre,app)
     files=list((window.preference_path.parent/'recovery').glob('*.json'))
-    assert files and json.loads(files[-1].read_text(encoding='utf-8'))['format']=='fiberstudio-project'
+    from fiberstudio.checkpoint_store import read_project_json
+    assert files and read_project_json(files[-1])['format']=='fiberstudio-project'
 
 
 def test_output_time_crop_leaves_raw_calibration_data_unchanged(view):
@@ -82,7 +83,11 @@ def test_imported_normalized_data_cannot_be_relabelled_as_unavailable_zscore(vie
     window.import_paths(list((tmp_path/'only-dff').glob('*.csv')),interactive=False)
     assert window.input_kind.currentData()=='dff'
     window.input_kind.setCurrentIndex(window.input_kind.findData('z'))
-    assert errors and window.input_kind.currentData()=='dff'
+    window.run_analysis()
+    assert errors and 'Selected input type is missing' in str(errors[-1])
+    assert not window.sources[0].signals
+    window.input_kind.setCurrentIndex(window.input_kind.findData('dff'))
+    assert window.sources[0].signals
 
 
 def test_export_specific_channels_and_order_survive_project_restore(view,app):

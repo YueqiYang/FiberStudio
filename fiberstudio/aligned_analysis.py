@@ -23,7 +23,7 @@ def aligned_records(result,grand_mean=False):
         base=channel.name
         for suffix in (' | dF_F0',' | dR_R0',' | zscore'):
             if base.endswith(suffix):base=base[:-len(suffix)];break
-        column=base+(' | zscore' if channel.metric=='z' else ' | dR_R0' if 'dR_R0' in channel.name else ' | dF_F0')
+        column=base+(' | processed' if channel.metric=='power' else ' | zscore' if channel.metric=='z' else ' | dR_R0' if 'dR_R0' in channel.name else ' | dF_F0')
         if grand_mean:
             source=channel.metadata[0]['file'] if result.settings.trial_batch and channel.metadata else 'grand'
             units.setdefault(('grand',source),dict(metadata=dict(animal='Grand mean (descriptive only)',file=source,event_number=1,event_code=1,event_label='Mean',onset_s=0),columns={}))['columns'][column]=channel.mean
@@ -36,6 +36,7 @@ def aligned_records(result,grand_mean=False):
         m=unit['metadata'];prefix='Mean_all' if grand_mean else re.sub(r'[^\w-]+','_',str(m['animal']))[:40]+f"_E{m['event_number']}";identity=prefix+'_'+hashlib.sha256(repr((m['file'],m['animal'],m['event_number'],m['onset_s'])).encode()).hexdigest()[:12];path=identity+'.csv';events=np.zeros(len(time),int)
         if len(time) and np.isclose(time[int(np.argmin(abs(time)))],0):events[int(np.argmin(abs(time)))]=max(1,int(m.get('event_code',1)))
         columns={'Time(s)':time,'Events':events,**unit['columns']};table=pd.DataFrame(columns,copy=False)
+        table.attrs["spectral_power"]=result.settings.input_kind=="power"
         names=list(dict.fromkeys(c.rsplit(' | ',1)[0] for c in unit['columns']));config=Config(path,'Time(s)','Events',unit='s',channels=[Channel(name,region='aligned') for name in names])
         config.curve={}
         records.append(dict(config=config,frame=table,result=table,details={'curve_processing':{'statistics_max_gap_s':float(np.median(np.diff(time)))*5 if len(time)>1 else None}},statistics=None,status='',descriptive_only=grand_mean,aligned_identity=m,analysis_events=[dict(index=int(m.get('event_number',1))-1,code=int(m.get('event_code',1)),label=m.get('event_label',''),time=0.)]))
@@ -122,8 +123,8 @@ class AlignedWorkspace(W.QWidget):
         for i,r in enumerate(self.records):
             m=r['aligned_identity'];item=W.QListWidgetItem(f"{m['animal']} · E{m['event_number']} · {m.get('event_label') or m.get('event_code')}");item.setCheckState(QtCore.Qt.Checked);self.files.addItem(item)
         self.loading=False;self.current=0 if self.records else -1;self.files.setCurrentRow(self.current)
-        available={c.metric for c in self.result.channels.values()};self.statistics.loading=True;self.statistics.dff.setChecked("dff" in available);self.statistics.z.setChecked("z" in available and "dff" not in available);self.statistics.loading=False
-        self.research.correlation_metric.blockSignals(True);self.research.correlation_metric.setCurrentIndex(self.research.correlation_metric.findData("dff" if "dff" in available else "z"));self.research.correlation_metric.blockSignals(False)
+        available={c.metric for c in self.result.channels.values()};self.statistics.loading=True;self.statistics.dff.setText("Band power" if "power" in available else "ΔF/F0 / ΔR/R0");self.statistics.dff.setChecked(bool({"dff","power"} & available));self.statistics.z.setChecked("z" in available and not {"dff","power"} & available);self.statistics.loading=False
+        self.research.correlation_metric.blockSignals(True);self.research.correlation_metric.setCurrentIndex(self.research.correlation_metric.findData("processed" if "power" in available else "dff" if "dff" in available else "z"));self.research.correlation_metric.blockSignals(False)
         self.research.meta.setRowCount(0);self.research.saved_metadata={m['file']:old_meta.get(m['file'],m) for m in meta};self.research.frames={};self.research.kinetic.summary=pd.DataFrame();self.research.kinetic.fits=pd.DataFrame();self.research.refresh();self.research.kinetic.refresh();self.statistics.refresh_channels();self.statistics.refresh_events();self.statistics.render();self.research.refresh_results()
         if self.pending_state is not None:
             state=self.pending_state;self.pending_state=None;self.research.restore(state.get('research',{}))

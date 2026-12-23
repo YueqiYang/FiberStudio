@@ -81,6 +81,7 @@ def calculate_statistics(table, windows, time_mode="event", codes=None, metrics=
     else:
         raise ValueError("Unknown time mode / 未知时间模式")
     suffixes={"dF_F0":"dff","dR_R0":"dff","zscore":"z"}
+    if table.attrs.get("spectral_power"):suffixes["processed"]="dff"
     signals=[]
     for column in table:
         suffix=column.rsplit(" | ",1)[-1]

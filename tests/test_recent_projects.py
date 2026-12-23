@@ -19,6 +19,8 @@ def test_recent_menu_names_tooltips_and_open(view,app,tmp_path,monkeypatch):
     action=window.recent_menu.actions()[0]
     assert action.text()=='My project' and action.toolTip()==str(path.resolve())
     assert window.recent_menu.toolTipsVisible()
+    # Exercise the empty-window branch. Nonempty projects open in a separate window.
+    monkeypatch.setattr(window,'empty_project',lambda:True)
     loaded=[];monkeypatch.setattr(window,'restore_project',lambda project:loaded.append(project));monkeypatch.setattr(window,'mark_loaded_project_clean',lambda:None)
     action.trigger();assert loaded==[{'test':'project'}] and window.project_path==str(path.resolve())
     assert not errors

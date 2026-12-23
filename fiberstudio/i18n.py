@@ -74,6 +74,7 @@ TEXT = {
     "multi": ("多文件 · 一文件一动物", "Multiple files · One animal per file"),
     "input": ("输入信号类型", "Input signal type"),
     "raw": ("原始荧光", "Raw Fluo."),
+    "power": ("频段功率", "Band power"),
     "dff": ("已计算的 ΔF/F₀", "Existing ΔF/F₀"),
     "z": ("已计算的 z-score", "Existing z-score"),
     "unit": ("输入 Time 单位", "Input Time unit"),

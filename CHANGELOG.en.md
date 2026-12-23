@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+## 0.6.26 · 2026-12-23
+
+- Added spectra, time–frequency maps and connectivity in all three modes with FFT, Welch, multitaper, STFT, Morlet wavelets, coherence, cross-spectra, phase and wavelet coherence.
+- Analyze intervals, pair by animal ID, compare reference spectra and export band statistics or maps. Open band-power traces in a separate analysis window.
+
 ## 0.6.25 · 2026-12-23
 
 - All four preprocessing steps now support the current channel, selected or all channels in the current file, and selected or all channels in checked files. Step 4 identifies the file missing step 3 results.

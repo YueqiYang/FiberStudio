@@ -89,7 +89,7 @@ class AxisWindow(W.QDialog):
             self.canvas.cursors.add_toolbar_menu()
             if hasattr(source_cursors,'add_event_callback'):self.canvas.cursors.add_event_callback=source_cursors.add_event_callback
         self.unit_combo=None
-        if source_cursors is not None and axis in source_cursors.axes():
+        if source_cursors is not None and self.unit!='Hz' and axis in source_cursors.axes():
             from .time_display import TIME_MODES,TimeAxisControl,apply_time_display
             from .display import NoWheelComboBox
             self.unit_combo=NoWheelComboBox();self.unit_combo.addItems(TIME_MODES);self.unit_combo.setCurrentText(self.unit);self.toolbar.addWidget(self.unit_combo)
@@ -112,9 +112,11 @@ class AxisWindow(W.QDialog):
                 self.axis.relim();self.axis.autoscale_view();self.canvas.draw_idle()
             self.normalize.toggled.connect(normalize_changed)
         self.palette=None
-        if self.axis.images:
+        meshes=[c for c in self.axis.collections if getattr(c,'_spectrum_grid',None) is not None]
+        colored=list(self.axis.images) or meshes
+        if colored:
             from .display import PaletteCombo
-            row=W.QHBoxLayout();row.addWidget(W.QLabel(controller.tx('色板','Palette')));self.palette=PaletteCombo();image=self.axis.images[0]
+            row=W.QHBoxLayout();row.addWidget(W.QLabel(controller.tx('色板','Palette')));self.palette=PaletteCombo();image=colored[0]
             self.palette.setCurrentIndex(self.palette.findData(image.get_cmap().name));row.addWidget(self.palette)
             self.heat_controls=getattr(controller.canvas,'_fiber_popup_heat_controls',lambda:None)()
             self.auto_color=W.QCheckBox(controller.tx('自动色阶','Auto color scale'));self.auto_color.setChecked(self.heat_controls[1].isChecked() if self.heat_controls else False);row.addWidget(self.auto_color)
@@ -123,12 +125,14 @@ class AxisWindow(W.QDialog):
             def palette_changed():
                 low,high=self.minimum.value(),self.maximum.value()
                 if low>=high:return
-                image.set_cmap(self.palette.currentData());image.set_clim(low,high);self.canvas.draw_idle()
+                for item in colored:
+                    item.set_cmap(self.palette.currentData());item.set_clim(low,high)
+                self.canvas.draw_idle()
             self.palette.currentIndexChanged.connect(palette_changed);self.minimum.valueChanged.connect(palette_changed);self.maximum.valueChanged.connect(palette_changed);layout.addLayout(row)
             def auto_changed(checked):
                 for field in (self.minimum,self.maximum):field.setEnabled(not checked)
                 if checked:
-                    values=np.asarray(image.get_array());finite=values[np.isfinite(values)]
+                    values=np.concatenate([np.asarray(item.get_array()).ravel() for item in colored]);finite=values[np.isfinite(values)]
                     if len(finite):image.set_clim(float(np.min(finite)),float(np.max(finite)));self.minimum.setValue(image.get_clim()[0]);self.maximum.setValue(image.get_clim()[1])
                 self.canvas.draw_idle()
             self.auto_color.toggled.connect(auto_changed)
@@ -174,6 +178,13 @@ class AxisWindow(W.QDialog):
             self.axis.callbacks.connect('xlim_changed',update);self.canvas.mpl_connect('resize_event',update);update()
     def csv_tables(self):
         import pandas as pd
+        maps={}
+        for c in self.axis.collections:
+            if getattr(c,'_spectrum_grid',None) is not None:
+                t,f=c._spectrum_grid
+                maps['map_'+str(len(maps)+1)]=pd.DataFrame(np.asarray(c.get_array()).reshape(len(f),len(t)).T,index=t,columns=f)
+        if maps:return maps
+        if hasattr(self.axis,'_spectrum_bars'):return {'bands':pd.DataFrame(self.axis._spectrum_bars)}
         if self.axis.images:
             image=self.axis.images[0];values=np.asarray(image.get_array())
             if values.ndim!=2:return {}
@@ -214,7 +225,7 @@ class AxisWindow(W.QDialog):
                 palette.setCurrentIndex(palette.findData(self.palette.currentData()));auto.setChecked(self.auto_color.isChecked());low.setValue(self.minimum.value());high.setValue(self.maximum.value())
                 low.setEnabled(not auto.isChecked());high.setEnabled(not auto.isChecked());del blockers
                 for sibling in self.source_figure.axes:
-                    for image in sibling.images:image.set_cmap(self.palette.currentData());image.set_clim(self.minimum.value(),self.maximum.value())
+                    for image in list(sibling.images)+[c for c in sibling.collections if hasattr(c,'_spectrum_grid')]:image.set_cmap(self.palette.currentData());image.set_clim(self.minimum.value(),self.maximum.value())
         if source_cursors is not None:source_cursors.signature=None;source_cursors.render()
         if target is not None:
             for other in list(self.controller.windows.values()):

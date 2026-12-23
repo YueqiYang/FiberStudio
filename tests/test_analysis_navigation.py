@@ -4,7 +4,7 @@ from test_multi_preview import view,app
 
 def test_analysis_navigation_and_metadata_restore(view):
     window,pre,_,errors=view;rp=pre.research
-    assert [pre.tabs.tabText(i) for i in range(pre.tabs.count())]==['数据预览','分通道预处理','多通道预览','曲线加工','分析与统计','处理记录']
+    assert [pre.tabs.tabText(i) for i in range(pre.tabs.count())]==['数据预览','分通道预处理','多通道预览','曲线加工','分析与统计','质量检查','瞬变检测','频谱分析','视频与信号','行为联合分析','处理记录']
     assert [rp.tabs.tabText(i) for i in range(rp.tabs.count())]==['区间统计','条件比较','动力学分析','多脑区关系']
     assert rp.tabs.widget(0) is pre.statistics
     assert rp.meta.parentWidget() is rp.metadata_page
@@ -28,7 +28,8 @@ def test_events_show_offsets_without_analysis_button(view,app):
     from unittest.mock import patch
     t=np.array([0.,1.,2.,3.]);events=RwdEvents([0,1,0,0],[dict(row=1,end_row=3,code=1,label='male',instance='1')])
     with patch.object(ui,'arrays',return_value=(t,events)):pre.refresh_event_table()
-    assert pre.event_table.columnCount()==7 and pre.event_table.rowCount()==1
+    assert pre.event_table.columnCount()==8 and pre.event_table.rowCount()==1
+    assert pre.event_table.horizontalHeaderItem(7).text()=='备注'
     assert pre.event_table.item(0,5).text()=='3.000000' and pre.event_table.item(0,6).text()=='2.000000'
     pre.copy_event_table();assert '2.000000' in W.QApplication.clipboard().text()
     assert pre.statistics.min_duration.parentWidget() is pre.batch_settings

@@ -1,3 +1,9 @@
+# 0.6.26 · 2026-12-23
+
+- 567 collected tests covered across batches and focused reruns. The first combined run stopped in the recent menu test (a mock targeted the wrong window). Updated the empty-window fixture and checked project preservation independently. Rechecked plot titles, checkpoint decoding, missing input types, navigation and fitting mocks.
+- Simulated PSD, wavelet, coherence, matrix and WTC plots, animal pairing, skipped IDs, session restore, popup and derived channel alignment. English narrow view with 16 px UI and Chinese previews.
+- Frozen self, workflow, update and pretreatment checks passed (51.0, 50.0, 11.3 and 132.1 seconds). Pretreatment check includes spectral calculation on demo data.
+
 # 0.6.25 · 2026-12-23
 
 - 48 tests passed in 233.82 s for preprocessing scopes, file prompts, tabs, previews and layout. Reviewed Chinese and English scope menus at 960 px with 16 px fonts.

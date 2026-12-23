@@ -38,6 +38,20 @@ def run_pretreat_check(window,destination):
     from .importcheck import run_import_check
     run_import_check(window,destination)
     pre.load_demo();await_work(pre)
+    original=pre.tabs.currentWidget()
+    panel=pre.bench.spectrum
+    pre.tabs.setCurrentWidget(panel)
+    settle()
+    panel.fields['window'].setValue(10)
+    panel.fields['bands'].setPlainText('.1,1')
+    panel.calculate()
+    deadline=time.monotonic()+30
+    while panel.worker is not None and time.monotonic()<deadline:
+        settle(.05)
+    assert panel.worker is None and panel.batch and 'spectrum' in panel.frames,errors
+    panel.grab().save(str(destination/"spectrum.png"))
+    pre.tabs.setCurrentWidget(original)
+    settle()
     from .headercheck import run_header_check
     run_header_check(window,pre,destination,settle)
     from .stagecheck import run_stage_check

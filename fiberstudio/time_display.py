@@ -3,7 +3,7 @@ import numpy as np
 from matplotlib.ticker import Locator,MaxNLocator,FuncFormatter
 from PyQt5 import QtWidgets as W
 
-TIME_FACTORS={'ms':.001,'s':1.,'min':60.,'h':3600.,'hh:mm:ss':1.}
+TIME_FACTORS={'Hz':1.,'ms':.001,'s':1.,'min':60.,'h':3600.,'hh:mm:ss':1.}
 TIME_MODES=['s','ms','min','h','hh:mm:ss']
 
 

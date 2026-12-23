@@ -119,8 +119,8 @@ def draw_mean_axis(ax, c, lang="zh", unit="s", individuals=True, show_mean=True,
             for values in (c.mean-c.sem,c.mean+c.sem):ax.update_datalim(np.column_stack((x,values)))
         ax.autoscale_view()
     apply_width(ax.axvline(0, gid='event-zero', color="#9c8d80", ls=(0, (3, 4)), lw=.8),"event")
-    ax.set_ylabel(r"$\Delta F/F_0$" if c.metric == "dff" else "z-score", color=INK)
-    ax.set_title(f"{c.display_name}    /    n = {len(c.labels)}", loc="left", color=INK, fontsize=11, pad=16)
+    ax.set_ylabel(r"$\Delta F/F_0$" if c.metric == "dff" else "Band power" if c.metric=="power" else "z-score", color=INK)
+    ax.set_title(f"{getattr(c, 'display_name', c.name)}    /    n = {len(c.labels)}", loc="left", color=INK, fontsize=11, pad=16)
     if show_mean or show_sem or prepare_layers:draggable_legend(ax,frameon=False, loc="upper right", fontsize=9)
     ax.set_xlabel(f"Time ({unit})")
     style_axis(ax)
@@ -167,7 +167,7 @@ def draw_heat_axis(fig, ax, c, lang="zh", unit="s", cmap="RdBu_r", limits=None, 
     for spine in ax.spines.values():
         spine.set_visible(False)
     cb = fig.colorbar(img, ax=ax, pad=.025)
-    cb.set_label(r"$\Delta F/F_0$" if c.metric == "dff" else "z-score")
+    cb.set_label(r"$\Delta F/F_0$" if c.metric == "dff" else "Band power" if c.metric=="power" else "z-score")
     cb.outline.set_visible(False)
 
 
